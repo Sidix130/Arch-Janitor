@@ -1,0 +1,169 @@
+graph TD
+    %% === CHARTE GRAPHIQUE "ARCHON" ===
+    classDef user fill:#1c2b3a,stroke:#58a6ff,stroke-width:2px,color:#FFFFFF;
+    classDef audit fill:#342c1b,stroke:#e3b341,stroke-width:2px,color:#FFFFFF;
+    classDef livrable fill:#1f3027,stroke:#3fb950,stroke-width:2px,color:#FFFFFF;
+    classDef artifact fill:#2d333b,stroke:#8b949e,stroke-width:2px,color:#FFFFFF;
+    classDef decision fill:#301d4a,stroke:#c991e5,stroke-width:2px,color:#FFFFFF;
+    classDef critical fill:#491a22,stroke:#ff8566,stroke-width:2px,color:#FFFFFF;
+    classDef fullOnly fill:#1a2332,stroke:#58a6ff,stroke-dasharray:5 5,color:#FFFFFF;
+
+    %% === 0. POINT D'ENTRÉE ===
+    Start["<i class='fa fa-terminal'></i> sudo ./arch-janitor.sh"]:::user;
+    Start --> Init1[/"<i class='fa fa-eye'></i> show_banner()"/]:::artifact;
+
+    %% === 1. INITIALISATION & GARDES-FOUS ===
+    subgraph "Phase 1: Initialisation & Gardes-fous"
+        direction TB
+        Init1 --> Req["<i class='fa fa-check-circle'></i> check_requirements()"]:::artifact;
+        Req --> LoadConf["<i class='fa fa-cog'></i> load_config()"]:::artifact;
+        LoadConf --> Health["<i class='fa fa-heartbeat'></i> system_health_check()"]:::critical;
+        Health --> Disk["<i class='fa fa-hdd-o'></i> check_disk_space()"]:::critical;
+        Disk --> DiskOK{"Espace suffisant?"}:::decision;
+        DiskOK -- "Non" --> Error1["<i class='fa fa-times-circle'></i> ABORT: Espace insuffisant"]:::critical;
+        DiskOK -- "Oui" --> NotifyStart["<i class='fa fa-bell'></i> notify_user('Début')"]:::audit;
+    end
+
+    %% === 2. BRANCHE LOGIQUE (MODES) ===
+    NotifyStart --> ModeChoice{"<i class='fa fa-sitemap'></i> Mode d'exécution?"}:::decision;
+
+    %% === 3. MODULES (CHEMINS D'EXÉCUTION) ===
+
+    %% ========== CHEMIN --full ==========
+    ModeChoice -- "--full" --> Pkg_Full["<i class='fa fa-box'></i> MODULE PAQUETS"]:::artifact;
+    
+    subgraph "Module Paquets [FULL]"
+        direction TB
+        Pkg_Full --> PF1["<i class='fa fa-refresh'></i> Optimisation Miroirs"]:::artifact;
+        PF1 --> PF2["<i class='fa fa-download'></i> pacman -Syu"]:::artifact;
+        PF2 --> PF3["<i class='fa fa-trash'></i> paccache -r"]:::artifact;
+        PF3 --> PF4{"Supprimer orphelins?"}:::decision;
+        PF4 -- "Oui" --> PF5["<i class='fa fa-user-times'></i> remove_orphans()"]:::artifact;
+        PF4 -- "Non" --> PF6;
+        PF5 --> PF6["<i class='fa fa-linux'></i> remove_old_kernels()"]:::fullOnly;
+        PF6 --> PF7["<i class='fa fa-file-text'></i> Détection .pacnew/.pacsave"]:::artifact;
+    end
+    
+    PF7 --> Btrfs_Cond_Full{"<i class='fa fa-database'></i> Btrfs activé?"}:::decision;
+    Btrfs_Cond_Full -- "Non" --> Sys_Full;
+    Btrfs_Cond_Full -- "Oui" --> Btrfs_Full["<i class='fa fa-database'></i> MODULE BTRFS"]:::artifact;
+    
+    subgraph "Module Btrfs [FULL]"
+        direction TB
+        Btrfs_Full --> BF1["<i class='fa fa-battery-half'></i> check_battery()"]:::artifact;
+        BF1 --> BF2{"Batterie OK?"}:::decision;
+        BF2 -- "Non" --> BF3{"Continuer quand même?"}:::decision;
+        BF3 -- "Non" --> BF9;
+        BF3 -- "Oui" --> BF4;
+        BF2 -- "Oui" --> BF4{"Lancer balance?"}:::decision;
+        BF4 -- "Oui" --> BF5["<i class='fa fa-balance-scale'></i> balance_btrfs()"]:::fullOnly;
+        BF4 -- "Non" --> BF6;
+        BF5 --> BF6["<i class='fa fa-search'></i> scrub_btrfs()"]:::fullOnly;
+        BF6 --> BF7["<i class='fa fa-camera'></i> manage_snapshots()"]:::artifact;
+        BF7 --> BF8{"Créer snapshot manuel?"}:::decision;
+        BF8 -- "Oui" --> BF9["<i class='fa fa-plus-circle'></i> snapper create"]:::artifact;
+        BF8 -- "Non" --> BF10;
+        BF9 --> BF10["<i class='fa fa-list'></i> Vérification grub-btrfs"]:::artifact;
+    end
+    
+    BF10 --> Sys_Full["<i class='fa fa-cogs'></i> MODULE SYSTÈME"]:::artifact;
+    
+    subgraph "Module Système [FULL]"
+        direction TB
+        Sys_Full --> SF1{"Limiter journaux?"}:::decision;
+        SF1 -- "Oui" --> SF2["<i class='fa fa-file-archive-o'></i> journalctl --vacuum"]:::artifact;
+        SF1 -- "Non" --> SF3;
+        SF2 --> SF3["<i class='fa fa-trash'></i> clean_user_cache()"]:::artifact;
+        SF3 --> SF4["<i class='fa fa-trash'></i> clean_temp_files()"]:::artifact;
+        SF4 --> SF5["<i class='fa fa-exclamation-triangle'></i> check_failed_services()"]:::audit;
+        SF5 --> SF6["<i class='fa fa-hdd-o'></i> optimize_ssd() - TRIM"]:::fullOnly;
+        SF6 --> SF7["<i class='fa fa-rocket'></i> perform_system_optimizations()"]:::fullOnly;
+    end
+    
+    SF7 --> Sec_Cond{"<i class='fa fa-shield'></i> Audit sécurité?"}:::decision;
+    Sec_Cond -- "Non" --> EndFull;
+    Sec_Cond -- "Oui" --> Sec_Full["<i class='fa fa-shield'></i> MODULE SÉCURITÉ"]:::artifact;
+    
+    subgraph "Module Sécurité [FULL]"
+        direction TB
+        Sec_Full --> SecF1["<i class='fa fa-bug'></i> arch-audit"]:::artifact;
+        SecF1 --> SecF2["<i class='fa fa-stethoscope'></i> check_smart()"]:::fullOnly;
+        SecF2 --> SecF3["<i class='fa fa-lock'></i> check_system_permissions()"]:::artifact;
+        SecF3 --> SecF4{"CHECK_SSH_LOGS?"}:::decision;
+        SecF4 -- "Oui" --> SecF5["<i class='fa fa-user-secret'></i> check_ssh_security()"]:::audit;
+        SecF4 -- "Non" --> SecF6;
+        SecF5 --> SecF6["<i class='fa fa-binoculars'></i> additional_security_checks()"]:::fullOnly;
+    end
+    
+    SecF6 --> EndFull(("Fin Modules FULL"));
+
+    %% ========== CHEMIN --quick ==========
+    ModeChoice -- "--quick" --> Pkg_Quick["<i class='fa fa-box'></i> MODULE PAQUETS"]:::artifact;
+    
+    subgraph "Module Paquets [QUICK]"
+        direction TB
+        Pkg_Quick --> PQ1["<i class='fa fa-download'></i> pacman -Syu"]:::artifact;
+        PQ1 --> PQ2["<i class='fa fa-trash'></i> paccache -rk1"]:::artifact;
+        PQ2 --> PQ3{"Supprimer orphelins?"}:::decision;
+        PQ3 -- "Oui" --> PQ4["<i class='fa fa-user-times'></i> remove_orphans()"]:::artifact;
+        PQ3 -- "Non" --> PQ5;
+        PQ4 --> PQ5["<i class='fa fa-file-text'></i> Détection .pacnew/.pacsave"]:::artifact;
+    end
+    
+    PQ5 --> Quick_Cleanup["<i class='fa fa-broom'></i> quick_system_cleanup()"]:::artifact;
+    
+    subgraph "Cleanup Rapide"
+        direction TB
+        Quick_Cleanup --> QC1["<i class='fa fa-trash'></i> clean_temp_files()"]:::artifact;
+        QC1 --> QC2["<i class='fa fa-exclamation-triangle'></i> check_failed_services()"]:::audit;
+    end
+    
+    QC2 --> EndQuick(("Fin Modules QUICK"));
+
+    %% ========== CHEMIN --auto ==========
+    ModeChoice -- "--auto" --> Pkg_Auto["<i class='fa fa-box'></i> MODULE PAQUETS"]:::artifact;
+    
+    subgraph "Module Paquets [AUTO]"
+        direction TB
+        Pkg_Auto --> PA1["<i class='fa fa-download'></i> pacman -Syu --noconfirm"]:::artifact;
+        PA1 --> PA2["<i class='fa fa-trash'></i> paccache -r"]:::artifact;
+        PA2 --> PA3["<i class='fa fa-user-times'></i> remove_orphans() --noconfirm"]:::artifact;
+        PA3 --> PA4["<i class='fa fa-file-text'></i> Détection .pacnew/.pacsave"]:::artifact;
+    end
+    
+    PA4 --> Btrfs_Cond_Auto{"<i class='fa fa-database'></i> Btrfs activé?"}:::decision;
+    Btrfs_Cond_Auto -- "Non" --> Auto_Cleanup;
+    Btrfs_Cond_Auto -- "Oui" --> Btrfs_Auto["<i class='fa fa-database'></i> MODULE BTRFS"]:::artifact;
+    
+    subgraph "Module Btrfs [AUTO]"
+        direction TB
+        Btrfs_Auto --> BA1["<i class='fa fa-battery-half'></i> check_battery()"]:::artifact;
+        BA1 --> BA2{"Batterie OK?"}:::decision;
+        BA2 -- "Non" --> BA4;
+        BA2 -- "Oui" --> BA3["<i class='fa fa-camera'></i> manage_snapshots()"]:::artifact;
+        BA3 --> BA4["<i class='fa fa-list'></i> Vérification grub-btrfs"]:::artifact;
+    end
+    
+    BA4 --> Auto_Cleanup["<i class='fa fa-broom'></i> quick_system_cleanup()"]:::artifact;
+    Auto_Cleanup --> EndAuto(("Fin Modules AUTO"));
+    
+    %% === 4. FINALISATION (POINT DE CONVERGENCE) ===
+    EndFull & EndQuick & EndAuto --> Report["<i class='fa fa-file-text-o'></i> generate_comprehensive_report()"]:::livrable;
+    Report --> KernelCheck["<i class='fa fa-linux'></i> check_kernel_update()"]:::critical;
+    KernelCheck --> RebootNeeded{"Redémarrage requis?"}:::decision;
+    RebootNeeded -- "Non" --> NotifyEnd;
+    RebootNeeded -- "Oui (--auto)" --> AutoReboot["<i class='fa fa-power-off'></i> shutdown -r +1"]:::critical;
+    RebootNeeded -- "Oui (interactif)" --> RebootChoice{"Redémarrer maintenant?"}:::decision;
+    RebootChoice -- "Oui" --> ManualReboot["<i class='fa fa-power-off'></i> reboot"]:::critical;
+    RebootChoice -- "Non" --> NotifyEnd;
+    AutoReboot & ManualReboot --> NotifyEnd["<i class='fa fa-bell'></i> notify_user('Terminé')"]:::audit;
+    NotifyEnd --> FinalLogs["<i class='fa fa-archive'></i> /var/log/system-maintenance.log"]:::livrable;
+    FinalLogs --> Completion["<i class='fa fa-check-square-o'></i> show_completion_banner()"]:::livrable;
+
+    %% === GESTION D'ERREURS (OVERLAY) ===
+    Start -.->|"trap 'handle_error' ERR"| ErrorHandler["<i class='fa fa-exclamation-circle'></i> handle_error()"]:::critical;
+    Start -.->|"trap 'cleanup' INT TERM"| CleanupHandler["<i class='fa fa-times'></i> cleanup()"]:::critical;
+    
+    %% === STYLES DES LIENS D'ERREUR ===
+    linkStyle 88 stroke:#ff8566,stroke-width:2px,stroke-dasharray:5 5;
+    linkStyle 89 stroke:#ff8566,stroke-width:2px,stroke-dasharray:5 5;

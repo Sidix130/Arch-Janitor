@@ -1,0 +1,42 @@
+graph LR
+    subgraph "User Space"
+        AG[Antigravity App]
+        SRE[SRE Rescue Script]
+    end
+
+    subgraph "System Services"
+        SD[Systemd]
+        CJ[Cron Jobs]
+        LR[Logrotate]
+    end
+
+    subgraph "Observability Stack"
+        NE[Node Exporter]
+        PROM[Prometheus]
+        REDIS[Redis]
+        LOKI[Loki/ELK]
+    end
+
+    subgraph "Storage"
+        FS[/var/log/antigravity]
+        BK[/var/backups/antigravity]
+        PMD[/var/lib/antigravity/postmortem]
+    end
+
+    SRE -- manages --> AG
+    SRE -- registers --> SD
+    SRE -- schedules --> CJ
+    
+    SRE -- writes logs --> FS
+    SRE -- creates backups --> BK
+    SRE -- stores evidence --> PMD
+    
+    FS -- rotated by --> LR
+    
+    SRE -- exposes metrics --> NE
+    NE -- scraped by --> PROM
+    SRE -- pushes to --> REDIS
+    FS -- ingested by --> LOKI
+    
+    SD -- monitors --> AG
+    SD -- triggers --> SRE

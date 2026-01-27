@@ -1,0 +1,14 @@
+# .shellcheckrc - Strict Rules for SRE Scripts
+# ==============================================================================
+
+# Activer les vérifications de style et de performance
+enable=all
+
+# Exclure certaines règles spécifiques si nécessaire (ex: SC1091 pour les sources externes)
+# disable=SC1091
+
+# Forcer l'utilisation de Bash
+shell=bash
+
+# Niveau de sévérité minimum
+severity=style

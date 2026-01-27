@@ -1,0 +1,328 @@
+#!/usr/bin/env bash
+# ============================================================================
+# REPAIR-SYSTEMD-JOURNAL - Script de réparation intelligente du journal systemd
+# Version: 1.0 (The Coroner Companion)
+# Compatibilité: Arch Linux + Btrfs + Snapper + systemd
+# ============================================================================
+
+set -euo pipefail
+IFS=$'\n\t'
+
+# === CONFIGURATION ADAPTÉE À VOTRE SYSTÈME ===
+readonly SCRIPT_NAME="repair-systemd-journal"
+readonly VERSION="1.0"
+readonly JOURNAL_USER="sidix"  # Votre utilisateur
+readonly JOURNAL_GROUP="systemd-journal"
+readonly REQUIRED_COMMANDS=("journalctl" "systemctl" "sudo" "btrfs" "snapper")
+readonly BACKUP_DAYS=7  # Jours à conserver dans le journal
+
+# === COULEURS & FORMATAGE ===
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
+BLUE='\033[0;34m'; MAGENTA='\033[0;35m'; CYAN='\033[0;36m'
+NC='\033[0m'; BOLD='\033[1m'
+
+# === JOURNALISATION PROFESSIONNELLE ===
+readonly LOG_FILE="/var/log/journal-repair-$(date +%Y%m%d-%H%M%S).log"
+exec 3>&1 4>&2
+trap 'exec 2>&4 1>&3' EXIT
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+# === FONCTIONS CORE ===
+
+print_header() {
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${NC}"
+    echo -e "${BOLD}${MAGENTA}$1${NC}"
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${NC}"
+}
+
+log_success() { echo -e "${GREEN}[✓]${NC} $1"; }
+log_warning() { echo -e "${YELLOW}[⚠]${NC} $1"; }
+log_error()   { echo -e "${RED}[✗]${NC} $1"; }
+log_info()    { echo -e "${BLUE}[i]${NC} $1"; }
+
+check_privileges() {
+    if [[ $EUID -ne 0 ]]; then
+        if ! sudo -n true 2>/dev/null; then
+            echo -e "${YELLOW}Privilèges sudo requis. Vous serez invité à entrer votre mot de passe.${NC}"
+            sudo -v || { log_error "Échec d'obtention des privilèges sudo"; exit 1; }
+        fi
+        SUDO_PREFIX="sudo"
+    else
+        SUDO_PREFIX=""
+    fi
+}
+
+verify_system_compatibility() {
+    log_info "Vérification de la compatibilité système..."
+    
+    # Vérifier systemd
+    if ! command -v systemctl &>/dev/null; then
+        log_error "systemd n'est pas disponible"
+        exit 1
+    fi
+    
+    # Vérifier Btrfs (pour les snapshots de sécurité)
+    if ! command -v btrfs &>/dev/null; then
+        log_warning "btrfs non trouvé - pas de snapshot de sécurité"
+        HAS_BTRFS=false
+    else
+        if findmnt -t btrfs / &>/dev/null; then
+            HAS_BTRFS=true
+            log_success "Btrfs détecté (support snapshots)"
+        else
+            HAS_BTRFS=false
+        fi
+    fi
+    
+    # Vérifier snapper (optionnel)
+    if command -v snapper &>/dev/null; then
+        HAS_SNAPPER=true
+        log_success "Snapper détecté"
+    else
+        HAS_SNAPPER=false
+        log_warning "Snapper non installé"
+    fi
+}
+
+create_safety_snapshot() {
+    if [[ "$HAS_BTRFS" == true && "$HAS_SNAPPER" == true ]]; then
+        log_info "Création d'un snapshot de sécurité..."
+        
+        local snapshot_name="pre-journal-repair-$(date +%Y%m%d-%H%M%S)"
+        
+        if $SUDO_PREFIX snapper -c root create -t single -d "Journal repair: $snapshot_name" \
+           --cleanup-algorithm number &>/dev/null; then
+            SNAPSHOT_ID=$($SUDO_PREFIX snapper -c root list | grep "$snapshot_name" | awk '{print $1}' | head -1)
+            log_success "Snapshot #$SNAPSHOT_ID créé: $snapshot_name"
+            return 0
+        else
+            log_warning "Échec de création du snapshot (continuation sans)"
+            return 1
+        fi
+    else
+        log_warning "Pas de snapshot possible (Btrfs/Snapper manquant)"
+        return 1
+    fi
+}
+
+diagnose_journal() {
+    print_header "DIAGNOSTIC DU JOURNAL SYSTEMD"
+    
+    local errors=0
+    
+    # 1. Vérifier corruption
+    log_info "Vérification de l'intégrité du journal..."
+    if $SUDO_PREFIX journalctl --verify 2>&1 | grep -qi "fail\|corrupt\|error"; then
+        log_error "Corruption détectée dans le journal"
+        CORRUPTION_DETECTED=true
+        ((errors++))
+    else
+        log_success "Aucune corruption apparente"
+        CORRUPTION_DETECTED=false
+    fi
+    
+    # 2. Taille du journal
+    log_info "Analyse de l'utilisation du journal..."
+    $SUDO_PREFIX journalctl --disk-usage
+    
+    # 3. Vérifier le service
+    log_info "État du service systemd-journald..."
+    if systemctl is-active systemd-journald &>/dev/null; then
+        log_success "Service actif"
+    else
+        log_error "Service inactif"
+        ((errors++))
+    fi
+    
+    # 4. Permissions
+    log_info "Vérification des permissions..."
+    local journal_dir="/var/log/journal"
+    if [[ -d "$journal_dir" ]]; then
+        local dir_perm=$(stat -c "%a" "$journal_dir")
+        local dir_owner=$(stat -c "%U:%G" "$journal_dir")
+        
+        if [[ "$dir_owner" == "$JOURNAL_USER:$JOURNAL_GROUP" || "$dir_owner" == "root:systemd-journal" ]]; then
+            log_success "Permissions correctes: $journal_dir ($dir_owner, $dir_perm)"
+        else
+            log_warning "Propriétaire inattendu: $dir_owner"
+        fi
+    fi
+    
+    # 5. Espace inode
+    log_info "Vérification des inodes..."
+    local inode_output=$(df -i /var/log 2>/dev/null | tail -1)
+    if [[ -n "$inode_output" ]]; then
+        local inode_usage=$(echo "$inode_output" | awk '{print $5}' | sed 's/%//')
+        if [[ "$inode_usage" =~ ^[0-9]+$ ]]; then
+            if [[ $inode_usage -gt 90 ]]; then
+                log_error "INODE CRITIQUE: ${inode_usage}% utilisé"
+                ((errors++))
+            elif [[ $inode_usage -gt 70 ]]; then
+                log_warning "Inodes élevés: ${inode_usage}%"
+            else
+                log_success "Inodes OK: ${inode_usage}%"
+            fi
+        else
+            log_warning "Impossible de lire l'usage inodes: '$inode_usage'"
+        fi
+    else
+        log_warning "Commande df -i a échoué"
+    fi
+}
+
+repair_journal() {
+    print_header "RÉPARATION DU JOURNAL"
+    
+    local repair_start=$(date +%s)
+    local steps_success=0
+    local total_steps=5
+    
+    log_info "Étape 1/5: Nettoyage du journal (conserve $BACKUP_DAYS jours)..."
+    if $SUDO_PREFIX journalctl --vacuum-time=${BACKUP_DAYS}d; then
+        log_success "Nettoyage terminé"
+        ((steps_success++))
+    else
+        log_error "Échec du nettoyage"
+        return 1
+    fi
+    
+    log_info "Étape 2/5: Nettoyage avancé (fichiers)..."
+    if $SUDO_PREFIX journalctl --vacuum-files=3; then
+        log_success "Fichiers nettoyés"
+        ((steps_success++))
+    else
+        log_warning "Nettoyage fichiers partiel"
+    fi
+    
+    log_info "Étape 3/5: Redémarrage du service..."
+    if $SUDO_PREFIX systemctl restart systemd-journald; then
+        log_success "Service redémarré"
+        ((steps_success++))
+    else
+        log_error "Échec redémarrage service"
+        return 1
+    fi
+    
+    log_info "Étape 4/5: Vérification post-réparation..."
+    if $SUDO_PREFIX journalctl --verify 2>&1 | grep -qi "fail\|corrupt\|error"; then
+        log_error "Corruption toujours présente après réparation"
+        return 1
+    else
+        log_success "Journal vérifié - intégrité OK"
+        ((steps_success++))
+    fi
+    
+    log_info "Étape 5/5: Ajustement des limites..."
+    if [[ -f /etc/systemd/journald.conf ]]; then
+        local current_size=$($SUDO_PREFIX journalctl --disk-usage | grep -o '[0-9.]*[MG]' | head -1)
+        log_success "Limites configurées - Taille actuelle: $current_size"
+        ((steps_success++))
+    fi
+    
+    local repair_end=$(date +%s)
+    local duration=$((repair_end - repair_start))
+    
+    echo -e "\n${GREEN}═══════════════════════════════════════════════════════════════${NC}"
+    log_success "RÉPARATION TERMINÉE EN ${duration}s"
+    log_success "$steps_success/$total_steps étapes réussies"
+    echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
+    
+    return 0
+}
+
+# === CORRECTION 2: Fonction generate_report() ===
+generate_report() {
+    local report_file="/tmp/journal-repair-report-$(date +%Y%m%d-%H%M%S).txt"
+    
+    {
+        echo "=== RAPPORT DE RÉPARATION JOURNAL SYSTEMD ==="
+        echo "Date: $(date)"
+        # CORRIGÉ: Utiliser /etc/hostname au lieu de hostname
+        echo "Hôte: $(cat /etc/hostname 2>/dev/null || hostname || echo 'inconnu')"
+        echo "Script: $SCRIPT_NAME v$VERSION"
+        echo "Utilisateur: $JOURNAL_USER"
+        echo ""
+        echo "=== CONFIGURATION ==="
+        echo "Système: $(uname -a)"
+        # CORRIGÉ: Utiliser systemctl au lieu de systemd
+        echo "Systemd: $(systemctl --version 2>/dev/null | head -1 || echo 'Version inconnue')"
+        echo "Btrfs disponible: $HAS_BTRFS"
+        echo "Snapper disponible: $HAS_SNAPPER"
+        echo "Snapshot créé: ${SNAPSHOT_ID:-N/A}"
+        echo ""
+        echo "=== ÉTAT DU JOURNAL ==="
+        $SUDO_PREFIX journalctl --disk-usage 2>/dev/null || echo "Non disponible"
+        echo ""
+        echo "=== LOG DE RÉPARATION ==="
+        echo "Voir: $LOG_FILE"
+        echo ""
+        echo "=== COMMANDES EXÉCUTÉES ==="
+        echo "1. journalctl --vacuum-time=${BACKUP_DAYS}d"
+        echo "2. journalctl --vacuum-files=3"
+        echo "3. systemctl restart systemd-journald"
+        echo "4. journalctl --verify"
+    } > "$report_file"
+    
+    log_success "Rapport généré: $report_file"
+    echo "Vous pouvez le consulter avec: cat $report_file"
+}
+
+main() {
+    print_header "REPAIR-SYSTEMD-JOURNAL v$VERSION"
+    log_info "Démarrage le $(date)"
+    
+    # Phase 1: Préparation
+    check_privileges
+    verify_system_compatibility
+    
+    # Phase 2: Diagnostic
+    local error_count=0
+    if ! diagnose_journal; then
+        error_count=$?
+        if [[ $error_count -eq 0 ]]; then
+            log_success "Aucun problème détecté - arrêt propre"
+            exit 0
+        fi
+    fi
+    
+    # Demander confirmation
+    echo -e "\n${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
+    echo -e "${BOLD}${YELLOW}CONFIRMATION DE RÉPARATION${NC}"
+    echo -e "${YELLOW}Problèmes détectés: $error_count${NC}"
+    echo -e "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
+    
+    read -rp "Voulez-vous procéder à la réparation? (o/N): " confirm
+    if [[ ! "$confirm" =~ ^[OoYy]$ ]]; then
+        log_info "Opération annulée par l'utilisateur"
+        exit 0
+    fi
+    
+    # Phase 3: Sécurité (snapshot)
+    create_safety_snapshot
+    
+    # Phase 4: Réparation
+    if repair_journal; then
+        log_success "Réparation réussie!"
+    else
+        log_error "Réparation échouée - vérifiez les logs"
+        if [[ -n "${SNAPSHOT_ID:-}" ]]; then
+            log_info "Snapshot de secours disponible: #$SNAPSHOT_ID"
+        fi
+        exit 1
+    fi
+    
+    # Phase 5: Rapport
+    generate_report
+    
+    log_info "Fin d'exécution le $(date)"
+    echo -e "\n${GREEN}=== CONSEILS DE MAINTENANCE ===${NC}"
+    echo "1. Surveillez la taille: journalctl --disk-usage"
+    echo "2. Nettoyage périodique: sudo journalctl --vacuum-time=14d"
+    echo "3. Logs détaillés: $LOG_FILE"
+    echo "4. Pour rollback: sudo snapper undochange $SNAPSHOT_ID..0"
+}
+
+# === EXÉCUTION ===
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

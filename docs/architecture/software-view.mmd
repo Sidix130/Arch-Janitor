@@ -1,0 +1,43 @@
+graph TD
+    subgraph "Interface (Ports)"
+        BP[Business Ports]
+        TP[Technical Ports]
+    end
+
+    subgraph "Adapters"
+        L[Logger]
+        M[Metrics]
+        PM[ProcessManager]
+        DM[DashboardMetrics]
+    end
+
+    subgraph "Core (Use Cases)"
+        RCA[PerformRCA]
+        BS[BackupState]
+        IR[IntelligentRepair]
+        PR[PreventRecurrence]
+    end
+
+    subgraph "Orchestrator"
+        MO[MainOrchestrator]
+    end
+
+    MO --> RCA
+    MO --> BS
+    MO --> PM
+    MO --> IR
+    MO --> PR
+    
+    RCA --> L
+    RCA --> M
+    BS --> L
+    BS --> M
+    IR --> L
+    IR --> M
+    PR --> L
+    
+    PM --> L
+    PM --> M
+    
+    MO --> DM
+    DM --> L

@@ -67,8 +67,8 @@ show_completion_banner() {
     echo -e "${BOLD_COLOR}${GREEN_COLOR}"
     cat << "EOF"
 ╔═══════════════════════════════════════════════════════════════╗
-║                  MAINTENANCE TERMINÉE                        ║
-║                 Vérifiez le rapport ci-dessus                ║
+║                  MAINTENANCE TERMINÉE                         ║
+║                 Vérifiez le rapport ci-dessus                 ║
 ╚═══════════════════════════════════════════════════════════════╝
 EOF
     echo -e "${NC_COLOR}"
@@ -308,14 +308,30 @@ check_dependencies() {
 }
 
 check_disk_space() {
-    local threshold_gb=2
-    local available_gb=$(df / | awk 'NR==2 {print $4/1024/1024}')
+    local threshold_gb=2 # Votre seuil de 2GB
     
+    # Extraire l'espace disponible en KB pour une analyse robuste
+    local available_kb=$(df / | awk 'NR==2 {print $4}' 2>/dev/null || true)
+    
+    # Vérifier si la valeur est un nombre entier valide
+    if [[ -z "$available_kb" || ! "$available_kb" =~ ^[0-9]+$ ]]; then
+        print_error "Impossible de déterminer l'espace disque disponible de manière fiable."
+        return 1
+    fi
+
+    # Convertir en GB avec deux décimales pour la comparaison
+    local available_gb=$(echo "scale=2; $available_kb / 1024 / 1024" | bc -l)
+    
+    print_info "Espace disque disponible: ${available_gb}GB"
+    print_info "Seuil minimum recommandé: ${threshold_gb}GB"
+    
+    # Comparaison numérique
     if (( $(echo "$available_gb < $threshold_gb" | bc -l) )); then
         print_error "Espace disque insuffisant: ${available_gb}GB disponibles"
         print_warning "Minimum recommandé: ${threshold_gb}GB"
         return 1
     fi
+    print_success "Espace disque suffisant."
     return 0
 }
 
@@ -369,11 +385,20 @@ system_health_check() {
     fi
     
     # Inodes
-    local inode_usage=$(df -i / | awk 'NR==2 {print $5}' | sed 's/%//')
-    if [ "$inode_usage" -gt 90 ]; then
-        print_warning "Utilisation des inodes élevée: ${inode_usage}%"
+    # Extraire l'utilisation des inodes et s'assurer que c'est un nombre valide
+    local inode_usage=$(df -i / | awk 'NR==2 {print $5}' 2>/dev/null | sed 's/%//' || true)
+
+    if [[ -z "$inode_usage" || ! "$inode_usage" =~ ^[0-9]+$ ]]; then
+        print_warning "Impossible de déterminer l'utilisation des inodes de manière fiable."
+        # Si nous ne pouvons pas obtenir un nombre, ne pas essayer de le comparer
+        print_info "Utilisation des inodes: N/A"
     else
-        print_success "Utilisation des inodes: ${inode_usage}%"
+        # Comparaison numérique uniquement si inode_usage est valide
+        if [ "$inode_usage" -gt 90 ]; then
+            print_warning "Utilisation des inodes élevée: ${inode_usage}%"
+        else
+            print_success "Utilisation des inodes: ${inode_usage}%"
+        fi
     fi
     
     # Température (si disponible)

@@ -10,6 +10,14 @@ load "${HELPER_DIR}/libs/bats-support/load"
 load "${HELPER_DIR}/libs/bats-assert/load"
 load "${HELPER_DIR}/libs/bats-file/load"
 
+# Source des configurations pour les tests
+# shellcheck source=src/config/environment.sh
+source "${HELPER_DIR}/../src/config/environment.sh"
+# shellcheck source=src/config/security_policies.sh
+source "${HELPER_DIR}/../src/config/security_policies.sh"
+# shellcheck source=src/config/thresholds.sh
+source "${HELPER_DIR}/../src/config/thresholds.sh"
+
 # Configuration de la Sandbox
 setup_sandbox() {
     # Création d'un répertoire racine temporaire (Fake Root)

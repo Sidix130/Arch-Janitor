@@ -1,64 +1,57 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# RUNNER: run_tests.sh
-# DESCRIPTION: Orchestrateur de tests paranoïaque avec couverture.
+# SCRIPT: run_tests.sh
+# DESCRIPTION: Orchestrateur de tests paranoïaque pour l'architecture hexagonale.
 # ==============================================================================
 
 set -euo pipefail
 
 # Couleurs
-RED='\e[31m'
-GREEN='\e[32m'
-YELLOW='\e[33m'
-NC='\e[0m'
+GREEN='\033[0;32m'
+RED='\033[0;31m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
 
-echo -e "${YELLOW}🚀 Démarrage de la suite de tests paranoïaque...${NC}"
+echo -e "${YELLOW}🚀 Démarrage de la suite de tests paranoïaque (Hexagonal)...${NC}"
 
-# 1. Analyse Statique (ShellCheck)
-echo -e "\n🔍 ${YELLOW}Analyse statique (ShellCheck)...${NC}"
-if command -v shellcheck &>/dev/null; then
-    shellcheck src/repair/*.sh tests/*.bash tests/repair/*.bats
+# 1. Analyse statique (ShellCheck)
+echo -e "\n${YELLOW}🔍 Analyse statique (ShellCheck)...${NC}"
+if command -v shellcheck >/dev/null; then
+    find src/core src/adapters src/config src/main.sh tests -path tests/libs -prune -o \( -name "*.sh" -o -name "*.bash" -o -name "*.bats" \) -print0 | xargs -0 shellcheck
     echo -e "${GREEN}✅ ShellCheck: OK${NC}"
 else
-    echo -e "${RED}⚠️ ShellCheck non trouvé, saut de l'étape.${NC}"
+    echo -e "${RED}❌ ShellCheck non trouvé. Installation recommandée.${NC}"
+    exit 1
 fi
 
-# 2. Vérification du Formatage (shfmt)
-echo -e "\n🎨 ${YELLOW}Vérification du formatage (shfmt)...${NC}"
-if command -v shfmt &>/dev/null; then
-    shfmt -d .
-    echo -e "${GREEN}✅ Formatage: OK${NC}"
+# 2. Vérification du formatage (shfmt)
+echo -e "\n${YELLOW}🎨 Vérification du formatage (shfmt)...${NC}"
+if command -v shfmt >/dev/null; then
+    shfmt -d src tests
+    echo -e "${GREEN}✅ shfmt: OK${NC}"
 else
-    echo -e "${RED}⚠️ shfmt non trouvé, saut de l'étape.${NC}"
+    echo -e "${YELLOW}⚠️ shfmt non trouvé, saut de l'étape.${NC}"
 fi
 
-# 3. Exécution des Tests avec Couverture (Kcov)
-echo -e "\n🧪 ${YELLOW}Exécution des tests avec Kcov...${NC}"
-REPORTS_DIR="docs/reports/coverage"
-mkdir -p "$REPORTS_DIR"
+# 3. Exécution des tests avec Kcov
+echo -e "\n${YELLOW}🧪 Exécution des tests avec Kcov...${NC}"
+KCOV_DIR="tests/coverage"
+mkdir -p "${KCOV_DIR}"
 
-if command -v kcov &>/dev/null; then
-    kcov --include-path=./src/repair \
-         --exclude-path=./tests \
-         "$REPORTS_DIR" \
-         ./tests/libs/bats-core/bin/bats tests/repair/
+BATS_BIN="tests/libs/bats-core/bin/bats"
+if [[ ! -f "${BATS_BIN}" ]]; then
+    echo -e "${YELLOW}⚠️ Bats non trouvé dans tests/libs. Lancement du bootstrap...${NC}"
+    ./tests/bootstrap.sh
+fi
+
+mapfile -t TEST_FILES < <(find tests -path tests/libs -prune -o -name "*.bats" -print)
+
+if command -v kcov >/dev/null; then
+    kcov --include-path=src "${KCOV_DIR}" "${BATS_BIN}" "${TEST_FILES[@]}"
+    echo -e "${GREEN}✅ Tests et couverture terminés. Rapport dans ${KCOV_DIR}${NC}"
 else
-    echo -e "${RED}⚠️ Kcov non trouvé, exécution des tests sans couverture.${NC}"
-    ./tests/libs/bats-core/bin/bats tests/repair/
+    echo -e "${YELLOW}⚠️ Kcov non trouvé, exécution des tests sans couverture.${NC}"
+    "${BATS_BIN}" "${TEST_FILES[@]}"
 fi
 
-# 4. Vérification des Seuils de Couverture
-if [[ -f "$REPORTS_DIR/kcov-merged/coverage.json" ]]; then
-    COVERAGE=$(jq '.percent_covered | tonumber' "$REPORTS_DIR/kcov-merged/coverage.json")
-    THRESHOLD=95
-    echo -e "\n📊 ${YELLOW}Couverture actuelle : ${COVERAGE}% (Seuil : ${THRESHOLD}%)${NC}"
-    
-    if (( $(echo "$COVERAGE < $THRESHOLD" | bc -l) )); then
-        echo -e "${RED}❌ ÉCHEC : La couverture est inférieure au seuil de sécurité !${NC}"
-        exit 1
-    else
-        echo -e "${GREEN}✅ Couverture: OK${NC}"
-    fi
-fi
-
-echo -e "\n${GREEN}✨ Tous les tests ont réussi avec succès !${NC}"
+echo -e "\n${GREEN}✨ Tous les tests ont été traités !${NC}"

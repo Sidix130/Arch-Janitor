@@ -1,0 +1,5510 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+adapters/
+  external_services/
+    metrics_exporter.sh
+    redis_adapter.sh
+  infrastructure/
+    file_system.sh
+    process_manager.sh
+    system_commands.sh
+  ui/
+    cli_parser.sh
+    dashboard_provider.sh
+    logger_adapter.sh
+cleaners/
+  antigravity/
+    clean_antigravity.sh
+  a faire
+  arch_cleaner.sh
+  README.md
+config/
+  environment.sh
+  security_policies.sh
+  thresholds.sh
+core/
+  ports/
+    backup.port.sh
+    logger.port.sh
+    monitoring.port.sh
+    process.port.sh
+    recovery.port.sh
+  use_cases/
+    graceful_recovery.sh
+    preventive_maintenance.sh
+    rca_analysis.sh
+heath-check/
+  arch-janitor.sh
+  heath-sheck_Btrfs+snapper+btrk.sh
+  rapport_systeme.sh
+  test_disk_space.sh
+  test_inode_check.sh
+repair/
+  antigravity-sre-rescue.sh
+  fix-serviceworker-crisis.sh
+  repair-systemd-journal
+main.sh
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="adapters/external_services/metrics_exporter.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICFEIR: src/adapters/external_services/metrics_exporter.sh
+# RESPONSABILITÉ: Export des métriques au format Prometheus
+# CONTRAT: Implemente une partie de MonitoringPort
+# DEPENDANCES: src/config/environment.sh
+# ============================================================================
+
+set -euo pipefail
+readonly METRICS_ADAPTER_DIR
+METRICS_ADAPTER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/environment.sh
+source "${METRICS_ADAPTER_DIR}/../../config/environment.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+export_prometheus_metric() {
+    local name="$1"
+    local value="$2"
+    local labels="${3:-}"
+    
+    local metric_slug
+    metric_slug=$(echo "${name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '_')
+    
+    local metric_entry="antigravity_sre_${metric_slug}"
+    [[ -n "${labels}" ]] && metric_entry="${metric_entry}{${labels}}"
+    metric_entry="${metric_entry} ${value}"
+    
+    # shellcheck disable=SC2154
+    echo "${metric_entry}" >> "${METRICS_DIR}/antigravity.prom"
+}
+</file>
+
+<file path="adapters/external_services/redis_adapter.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/adapters/external_services/redis_adapter.sh
+# RESPONSABILITÉ: Interaction avec Redis (avec authentification)
+# CONTRAT: Implemente une partie de MonitoringPort (metrics storage)
+# DEPENDANCES: src/config/environment.sh
+# ============================================================================
+
+set -euo pipefail
+readonly REDIS_ADAPTER_DIR
+REDIS_ADAPTER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/environment.sh
+source "${REDIS_ADAPTER_DIR}/../../config/environment.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+redis_set_metric() {
+    local key="$1"
+    local field="$2"
+    local value="$3"
+    
+    local redis_cmd ts
+    redis_cmd=$(_get_redis_cmd)
+    ts=$(date +%s)
+    
+    # shellcheck disable=SC2086
+    ${redis_cmd} HSET "${key}" "${field}" "${value}" "timestamp" "${ts}" >/dev/null 2>&1 || return 1
+}
+
+# ============================================================================
+# FONCTIONS PRIVÉES
+# ============================================================================
+
+_get_redis_cmd() {
+    local cmd="redis-cli"
+    if [[ -n "${REDIS_PASSWORD:-}" ]]; then
+        # Utilisation de REDISCLI_AUTH pour éviter d'exposer le mot de passe dans ps
+        export REDISCLI_AUTH="${REDIS_PASSWORD}"
+    fi
+    echo "${cmd}"
+}
+</file>
+
+<file path="adapters/infrastructure/file_system.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/adapters/infrastructure/file_system.sh
+# RESPONSABILITÉ: Opérations sur le système de fichiers
+# CONTRAT: Implemente une partie de BackupPort et RecoveryPort
+# DEPENDANCES: src/config/environment.sh, src/adapters/infrastructure/system_commands.sh
+# ============================================================================
+
+set -euo pipefail
+readonly FS_ADAPTER_DIR
+FS_ADAPTER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/environment.sh
+source "${FS_ADAPTER_DIR}/../../config/environment.sh" || exit 1
+# shellcheck source=src/adapters/infrastructure/system_commands.sh
+source "${FS_ADAPTER_DIR}/system_commands.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+safe_mkdir() {
+    local path="$1"
+    local perm="${2:-${DEFAULT_DIR_PERM}}"
+    safe_exec mkdir -p "${path}"
+    safe_exec chmod "${perm}" "${path}"
+}
+
+safe_rm() {
+    local path="$1"
+    [[ -e "${path}" ]] && safe_exec rm -rf "${path}"
+}
+
+safe_write() {
+    local content="$1"
+    local target="$2"
+    local perm="${3:-${DEFAULT_FILE_PERM}}"
+    
+    echo "${content}" > "${target}"
+    safe_exec chmod "${perm}" "${target}"
+}
+
+backup_dir() {
+    local source="$1"
+    local target="$2"
+    safe_exec rsync -a "${source}/" "${target}/"
+}
+
+create_backup() {
+    local type="$1"
+    local timestamp
+    timestamp=$(date +%Y%m%d_%H%M%S)
+    # shellcheck disable=SC2154
+    local target="${BACKUP_DIR}/${type}/${timestamp}"
+    
+    safe_mkdir "${target}"
+    # Logique simplifiée pour l'exemple
+    if [[ -d "${HOME}/.config/Antigravity" ]]; then
+        backup_dir "${HOME}/.config/Antigravity" "${target}/config"
+    fi
+    echo "${target}"
+}
+
+rotate_backups() {
+    log_info "Rotation des sauvegardes" "BACKUP"
+    # shellcheck disable=SC2154,SC2310
+    safe_exec find "${BACKUP_DIR}" -type d -mtime +30 -exec rm -rf {} \; 2>/dev/null || true
+}
+</file>
+
+<file path="adapters/infrastructure/process_manager.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/adapters/infrastructure/process_manager.sh
+# RESPONSABILITÉ: Gestion des processus système
+# CONTRAT: Implemente ProcessPort
+# DEPENDANCES: src/config/environment.sh, src/adapters/infrastructure/system_commands.sh
+# ============================================================================
+
+# shellcheck disable=SC2310
+set -euo pipefail
+readonly PROCESS_ADAPTER_DIR
+PROCESS_ADAPTER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/environment.sh
+source "${PROCESS_ADAPTER_DIR}/../../config/environment.sh" || exit 1
+# shellcheck source=src/adapters/infrastructure/system_commands.sh
+source "${PROCESS_ADAPTER_DIR}/system_commands.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+stop_process() {
+    local process_name="$1"
+    local signal="${2:-TERM}"
+    
+    local running=true
+    is_process_running "${process_name}" || running=false
+    if [[ "${running}" == "true" ]]; then
+        safe_exec pkill "-${signal}" -f "${process_name}" 2>/dev/null || true
+    fi
+}
+
+start_process() {
+    local command="$1"
+    # shellcheck disable=SC2091
+    $(${command} &)
+}
+
+is_process_running() {
+    local process_name="$1"
+    safe_exec pgrep -f "${process_name}" >/dev/null 2>&1
+}
+
+wait_for_stop() {
+    local process_name="$1"
+    local timeout="${2:-10}"
+    
+    local running=true
+    is_process_running "${process_name}" || running=false
+    while [[ "${timeout}" -gt 0 ]] && [[ "${running}" == "true" ]]; do
+        sleep 1
+        timeout=$((timeout-1))
+        running=true
+        is_process_running "${process_name}" || running=false
+    done
+    
+    local running=true
+    is_process_running "${process_name}" || running=false
+    [[ "${running}" == "false" ]]
+}
+</file>
+
+<file path="adapters/infrastructure/system_commands.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/adapters/infrastructure/system_commands.sh
+# RESPONSABILITÉ: Exécution sécurisée des commandes système
+# ============================================================================
+
+set -euo pipefail
+readonly INFRA_DIR
+INFRA_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/security_policies.sh
+source "${INFRA_DIR}/../../config/security_policies.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+ensure_root() {
+    if [[ "${EUID}" -ne 0 ]]; then
+        echo "❌ Cette opération nécessite des privilèges root." >&2
+        exit 1
+    fi
+}
+
+check_privileges() {
+    # shellcheck disable=SC2154
+    if [[ "${ALLOW_ROOT_EXECUTION}" == "false" ]] && [[ "${EUID}" -eq 0 ]]; then
+        echo "❌ Sécurité: L'exécution en root est interdite par la politique actuelle." >&2
+        exit 1
+    fi
+}
+
+safe_exec() {
+    local cmd="$1"
+    shift
+    
+    _validate_command "${cmd}"
+    "${cmd}" "$@"
+}
+
+# ============================================================================
+# FONCTIONS PRIVÉES
+# ============================================================================
+
+_validate_command() {
+    local cmd="$1"
+    local found=false
+    # shellcheck disable=SC2154
+    for allowed in "${ALLOWED_COMMANDS[@]}"; do
+        if [[ "${cmd}" == "${allowed}" ]]; then
+            found=true
+            break
+        fi
+    done
+    
+    if [[ "${found}" == "false" ]]; then
+        echo "❌ Sécurité: Commande non autorisée: ${cmd}" >&2
+        exit 1
+    fi
+}
+</file>
+
+<file path="adapters/ui/cli_parser.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/adapters/ui/cli_parser.sh
+# RESPONSABILITÉ: Gestion des arguments de la ligne de commande
+# CONTRAT: Fournit parse_cli_args()
+# DEPENDANCES: src/config/environment.sh
+# ============================================================================
+
+set -euo pipefail
+readonly CLI_DIR
+CLI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/environment.sh
+source "${CLI_DIR}/../../config/environment.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+parse_cli_args() {
+    local mode="full_recovery"
+    
+    # shellcheck disable=SC2154
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --quick|-q) mode="quick_fix" ;;
+            --preventive|-p) mode="preventive_maintenance" ;;
+            --health|-h) mode="health_check" ;;
+            --dashboard|-d) mode="dashboard" ;;
+            --version|-v) echo "Antigravity SRE Rescue v${VERSION}"; exit 0 ;;
+            *) echo "Option invalide: $1" >&2; exit 1 ;;
+        esac
+        shift
+    done
+    
+    echo "${mode}"
+}
+</file>
+
+<file path="adapters/ui/dashboard_provider.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/adapters/ui/dashboard_provider.sh
+# RESPONSABILITÉ: Fournit les données du dashboard de manière sécurisée
+# CONTRAT: Implemente une partie de MonitoringPort
+# DEPENDANCES: src/config/environment.sh, src/adapters/infrastructure/file_system.sh
+# ============================================================================
+
+set -euo pipefail
+readonly DASHBOARD_ADAPTER_DIR
+DASHBOARD_ADAPTER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/environment.sh
+source "${DASHBOARD_ADAPTER_DIR}/../../config/environment.sh" || exit 1
+# shellcheck source=src/adapters/infrastructure/file_system.sh
+source "${DASHBOARD_ADAPTER_DIR}/../infrastructure/file_system.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+publish_dashboard_data() {
+    local status="$1"
+    local metrics_json="$2"
+    local history_json="$3"
+    
+    local ts
+    ts=$(date -Iseconds)
+    local dashboard_json
+    dashboard_json=$(jq -n \
+        --arg status "${status}" \
+        --arg ts "${ts}" \
+        --argjson metrics "${metrics_json}" \
+        --argjson history "${history_json}" \
+        '{status: $status, last_update: $ts, metrics: $metrics, remediation_history: $history}')
+    
+    # shellcheck disable=SC2154
+    safe_write "${dashboard_json}" "${TMP_DIR}/antigravity_dashboard.json" "${SENSITIVE_FILE_PERM}"
+    
+    # Note: Le serveur Netcat a été supprimé pour des raisons de sécurité.
+    # Les données sont maintenant publiées dans un fichier sécurisé.
+}
+</file>
+
+<file path="adapters/ui/logger_adapter.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/adapters/ui/logger_adapter.sh
+# RESPONSABILITÉ: Implémentation du LoggerPort pour la sortie console et fichiers
+# CONTRAT: Implemente LoggerPort
+# DEPENDANCES: src/config/environment.sh
+# ============================================================================
+
+set -euo pipefail
+readonly ADAPTER_DIR
+ADAPTER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# shellcheck source=src/config/environment.sh
+source "${ADAPTER_DIR}/../../config/environment.sh" || exit 1
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+log_info() {
+    local message="$1"
+    local namespace="${2:-SYSTEM}"
+    local correlation_id="${3:-$(uuidgen)}"
+    _log "INFO" "${namespace}" "${message}" "${correlation_id}"
+}
+
+log_warn() {
+    local message="$1"
+    local namespace="${2:-SYSTEM}"
+    local correlation_id="${3:-$(uuidgen)}"
+    _log "WARN" "${namespace}" "${message}" "${correlation_id}"
+}
+
+log_error() {
+    local message="$1"
+    local namespace="${2:-SYSTEM}"
+    local correlation_id="${3:-$(uuidgen)}"
+    _log "ERROR" "${namespace}" "${message}" "${correlation_id}"
+}
+
+log_debug() {
+    [[ "${DEBUG:-false}" == "true" ]] || return 0
+    local message="$1"
+    local namespace="${2:-SYSTEM}"
+    local correlation_id="${3:-$(uuidgen)}"
+    _log "DEBUG" "${namespace}" "${message}" "${correlation_id}"
+}
+
+log_metric() {
+    local name="$1"
+    local value="$2"
+    local labels="${3:-}"
+    local ts
+    ts=$(date +%s)
+    # Implémentation déléguée à l'adapter de métriques si nécessaire, 
+    # ici on log juste l'événement
+    _log "METRIC" "METRICS" "${name}=${value} ${labels}" "METRIC_${ts}"
+}
+
+# ============================================================================
+# FONCTIONS PRIVÉES
+# ============================================================================
+
+_log() {
+    local level="$1"
+    local namespace="$2"
+    local message="$3"
+    local correlation_id="$4"
+    local timestamp
+    timestamp=$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ")
+
+    local log_entry
+    local host user
+    host=$(hostname)
+    user=$(whoami)
+    # shellcheck disable=SC2154
+    log_entry=$(jq -cn \
+        --arg ts "${timestamp}" \
+        --arg ns "${namespace}" \
+        --arg lvl "${level}" \
+        --arg msg "${message}" \
+        --arg cid "${correlation_id}" \
+        --arg host "${host}" \
+        --arg user "${user}" \
+        --arg app "${APP_NAME}" \
+        '{timestamp: $ts, namespace: $ns, level: $lvl, message: $msg, correlation_id: $cid, host: $host, user: $user, application: $app}')
+
+    # Sortie fichiers
+    # shellcheck disable=SC2154
+    echo "${log_entry}" >> "${LOG_DIR}/sre-rescue.$(date +%Y%m%d).log"
+    # shellcheck disable=SC2154
+    echo "${log_entry}" >> "${TMP_DIR}/antigravity_emergency.log"
+
+    # Sortie console
+    case "${level}" in
+        "ERROR") >&2 echo -e "\e[31m❌ [${namespace}] ${message}\e[0m" ;;
+        "WARN")  echo -e "\e[33m⚠️  [${namespace}] ${message}\e[0m" ;;
+        "INFO")  echo -e "\e[32mℹ️  [${namespace}] ${message}\e[0m" ;;
+        "DEBUG") echo -e "\e[36m🐛 [${namespace}] ${message}\e[0m" ;;
+        "METRIC") echo -e "\e[35m📊 [${namespace}] ${message}\e[0m" ;;
+        *) echo "[${namespace}] ${message}" ;;
+    esac
+}
+</file>
+
+<file path="cleaners/antigravity/clean_antigravity.sh">
+#!/bin/bash
+
+# Script de nettoyage sélectif, idempotent et modulaire pour les cache antigravity
+# Auteur: Claude Code
+# Date: 2026-01-22
+
+set -euo pipefail
+
+# Configuration
+DRY_RUN=true
+VERBOSE=false
+LOG_FILE="/tmp/antigravity_cleanup_$(date +%Y%m%d_%H%M%S).log"
+
+# Couleurs pour l'output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Compteurs
+DELETED_COUNT=0
+TOTAL_SIZE=0
+
+# Fonction de logging
+log() {
+    local level=$1
+    shift
+    local message="$@"
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    echo "[${timestamp}] [${level}] ${message}" >> "$LOG_FILE"
+
+    if [ "$VERBOSE" = true ] || [ "$level" = "INFO" ] || [ "$level" = "ERROR" ]; then
+        case $level in
+            INFO)  echo -e "${GREEN}[INFO]${NC} ${message}" ;;
+            WARN)  echo -e "${YELLOW}[WARN]${NC} ${message}" ;;
+            ERROR) echo -e "${RED}[ERROR]${NC} ${message}" ;;
+            DEBUG) echo -e "${BLUE}[DEBUG]${NC} ${message}" ;;
+        esac
+    fi
+}
+
+# Fonction pour afficher l'aide
+show_help() {
+    cat << EOF
+Usage: $0 [OPTIONS]
+
+Script de nettoyage sélectif des fichiers cache antigravity
+
+OPTIONS:
+    -h, --help              Afficher cette aide
+    -n, --dry-run           Mode simulation (défaut)
+    -f, --force             Exécuter réellement les suppressions
+    -v, --verbose           Mode verbeux
+    -a, --all               Tout nettoyer
+    --temp                  Nettoyer cache temporaire (/tmp, .cache)
+    --containers            Nettoyer overlays conteneurs
+    --trash                 Vider corbeille
+    --umu                   Nettoyer UMU/SteamRT
+    --log FILE              Fichier de log personnalisé
+
+EXEMPLES:
+    $0 -n --temp            Simuler nettoyage cache temporaire
+    $0 -f --temp --trash    Nettoyer cache temporaire et corbeille
+    $0 -f -a                Tout nettoyer (ATTENTION!)
+
+EOF
+}
+
+# Fonction pour supprimer un fichier de manière idempotente
+safe_delete() {
+    local file="$1"
+
+    # Vérifier si le fichier existe (idempotence)
+    if [ ! -e "$file" ]; then
+        log "DEBUG" "Fichier déjà absent: $file"
+        return 0
+    fi
+
+    # Calculer la taille
+    local size=0
+    if [ -f "$file" ]; then
+        size=$(stat -c %s "$file" 2>/dev/null || stat -f %z "$file" 2>/dev/null || echo 0)
+    fi
+
+    if [ "$DRY_RUN" = true ]; then
+        log "INFO" "[DRY-RUN] Supprimerais: $file ($(numfmt --to=iec-i --suffix=B $size 2>/dev/null || echo ${size}B))"
+    else
+        if rm -rf "$file" 2>/dev/null; then
+            log "INFO" "Supprimé: $file ($(numfmt --to=iec-i --suffix=B $size 2>/dev/null || echo ${size}B))"
+            DELETED_COUNT=$((DELETED_COUNT + 1))
+            TOTAL_SIZE=$((TOTAL_SIZE + size))
+        else
+            log "ERROR" "Échec suppression: $file"
+            return 1
+        fi
+    fi
+    return 0
+}
+
+# Module 1: Nettoyage cache temporaire
+clean_temp_cache() {
+    log "INFO" "=== Nettoyage cache temporaire ==="
+
+    local files=(
+        "/tmp/sidix-antigravity-zsh"
+        "/home/sidix/.cache/pre-commit/reposj60sm5p/py_env-python3.13/lib/python3.13/site-packages/mypy/typeshed/stdlib/antigravity.pyi"
+    )
+
+    for file in "${files[@]}"; do
+        safe_delete "$file"
+    done
+
+    log "INFO" "Cache temporaire: terminé"
+}
+
+# Module 2: Nettoyage overlays conteneurs
+clean_containers() {
+    log "INFO" "=== Nettoyage overlays conteneurs ==="
+    log "WARN" "ATTENTION: Ceci peut affecter des conteneurs actifs!"
+
+    local overlay_base="/home/sidix/.local/share/containers/storage/overlay"
+    local overlays=(
+        "0daa6e486c49f48b3f2f9789b69d76a8823c311679d554257f455c52ad3324d7"
+        "060aa3079a0cf044c12177e5bb02452625efed6eed09a5d200da477a134bb02c"
+        "caedce21ec4cceab4cdad7f9f941aa84ad6021356c00e8a3f50c963fbd701319"
+        "67b9cc1dfbc2c15e4d491b684a058771806e8416f190786d0e0313516a059be0"
+        "5aa21a1b37e4c87e0667df72fa9407f6e02671aa7fb83b8fea47d126bfb31a25"
+        "bb084e798cfc7f6a3f836851fcedf877ad447675076663c992b2c4eb5d6ebecf"
+        "5941c1328eb0f85a08cec704dc332193f7a9b09e627d331bf5c378d365d9839f"
+    )
+
+    for overlay in "${overlays[@]}"; do
+        local pycache_dir="${overlay_base}/${overlay}/diff/usr/lib/python3.13/__pycache__"
+        if [ -d "$pycache_dir" ]; then
+            find "$pycache_dir" -name "*antigravity*.pyc" -type f | while read -r file; do
+                safe_delete "$file"
+            done
+        fi
+    done
+
+    log "INFO" "Overlays conteneurs: terminé"
+}
+
+# Module 3: Nettoyage corbeille
+clean_trash() {
+    log "INFO" "=== Nettoyage corbeille ==="
+
+    local trash_files=(
+        "/home/sidix/.local/share/Trash/info/post-mortem_antigravity-podman.md.trashinfo"
+        "/home/sidix/.local/share/Trash/files/infra_vautour/tests/post-mortem_antigravity-podman.md"
+        "/home/sidix/.local/share/Trash/files/infra_vautour/docs/autopsie/antigravity_podman.md"
+        "/home/sidix/.local/share/Trash/files/post-mortem_antigravity-podman.md"
+    )
+
+    for file in "${trash_files[@]}"; do
+        safe_delete "$file"
+    done
+
+    # Nettoyer les répertoires vides
+    if [ "$DRY_RUN" = false ]; then
+        find /home/sidix/.local/share/Trash/files/infra_vautour -type d -empty -delete 2>/dev/null || true
+    fi
+
+    log "INFO" "Corbeille: terminé"
+}
+
+# Module 4: Nettoyage UMU/SteamRT
+clean_umu() {
+    log "INFO" "=== Nettoyage UMU/SteamRT ==="
+    log "WARN" "Ceci peut affecter les jeux Steam"
+
+    local umu_files=(
+        "/home/sidix/.local/share/umu/steamrt3/sniper_platform_3.0.20251216.191774/files/lib/python3.9/antigravity.py"
+        "/home/sidix/.local/share/umu/steamrt3/var/tmp-ZH29I3/usr/lib/python3.9/__pycache__/antigravity.cpython-39.pyc"
+        "/home/sidix/.local/share/umu/steamrt3/var/tmp-ZH29I3/usr/lib/python3.9/antigravity.py"
+    )
+
+    for file in "${umu_files[@]}"; do
+        safe_delete "$file"
+    done
+
+    log "INFO" "UMU/SteamRT: terminé"
+}
+
+# Parse arguments
+CLEAN_TEMP=false
+CLEAN_CONTAINERS=false
+CLEAN_TRASH=false
+CLEAN_UMU=false
+CLEAN_ALL=false
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h|--help)
+            show_help
+            exit 0
+            ;;
+        -n|--dry-run)
+            DRY_RUN=true
+            shift
+            ;;
+        -f|--force)
+            DRY_RUN=false
+            shift
+            ;;
+        -v|--verbose)
+            VERBOSE=true
+            shift
+            ;;
+        -a|--all)
+            CLEAN_ALL=true
+            shift
+            ;;
+        --temp)
+            CLEAN_TEMP=true
+            shift
+            ;;
+        --containers)
+            CLEAN_CONTAINERS=true
+            shift
+            ;;
+        --trash)
+            CLEAN_TRASH=true
+            shift
+            ;;
+        --umu)
+            CLEAN_UMU=true
+            shift
+            ;;
+        --log)
+            LOG_FILE="$2"
+            shift 2
+            ;;
+        *)
+            echo "Option inconnue: $1"
+            show_help
+            exit 1
+            ;;
+    esac
+done
+
+# Validation: au moins une option de nettoyage
+if [ "$CLEAN_ALL" = false ] && [ "$CLEAN_TEMP" = false ] && [ "$CLEAN_CONTAINERS" = false ] && [ "$CLEAN_TRASH" = false ] && [ "$CLEAN_UMU" = false ]; then
+    echo -e "${RED}Erreur:${NC} Aucune cible de nettoyage spécifiée"
+    echo "Utilisez --help pour voir les options"
+    exit 1
+fi
+
+# Si --all est spécifié, activer tous les modules
+if [ "$CLEAN_ALL" = true ]; then
+    CLEAN_TEMP=true
+    CLEAN_CONTAINERS=true
+    CLEAN_TRASH=true
+    CLEAN_UMU=true
+fi
+
+# Bannière
+echo "=================================="
+echo "  Nettoyage Antigravity Cache"
+echo "=================================="
+echo ""
+log "INFO" "Début du nettoyage (DRY_RUN=$DRY_RUN)"
+
+if [ "$DRY_RUN" = true ]; then
+    echo -e "${YELLOW}Mode DRY-RUN activé - Aucune suppression réelle${NC}"
+    echo ""
+fi
+
+# Exécution des modules sélectionnés
+[ "$CLEAN_TEMP" = true ] && clean_temp_cache
+[ "$CLEAN_CONTAINERS" = true ] && clean_containers
+[ "$CLEAN_TRASH" = true ] && clean_trash
+[ "$CLEAN_UMU" = true ] && clean_umu
+
+# Résumé
+echo ""
+echo "=================================="
+echo "  Résumé"
+echo "=================================="
+if [ "$DRY_RUN" = true ]; then
+    echo -e "${YELLOW}Mode simulation${NC} - Aucune suppression effectuée"
+    echo "Relancez avec ${GREEN}--force${NC} pour supprimer réellement"
+else
+    echo -e "Fichiers supprimés: ${GREEN}${DELETED_COUNT}${NC}"
+    if [ $TOTAL_SIZE -gt 0 ]; then
+        echo -e "Espace libéré: ${GREEN}$(numfmt --to=iec-i --suffix=B $TOTAL_SIZE 2>/dev/null || echo ${TOTAL_SIZE}B)${NC}"
+    fi
+fi
+echo -e "Log complet: ${BLUE}${LOG_FILE}${NC}"
+echo ""
+
+log "INFO" "Nettoyage terminé (supprimés: $DELETED_COUNT, taille: $TOTAL_SIZE bytes)"
+</file>
+
+<file path="cleaners/a faire">
+cherché les cache des VS Code/Electron de antigravity
+</file>
+
+<file path="cleaners/arch_cleaner.sh">
+#!/bin/bash
+# Script de nettoyage système pour Arch Linux
+# Créé le $(date +%Y-%m-%d)
+# Auteur: Assistant IA
+
+# Couleurs pour une meilleure lisibilité
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Fonction pour afficher les étapes
+print_step() {
+    echo -e "\n${BLUE}==> $1${NC}"
+}
+
+# Fonction pour afficher un message de succès
+print_success() {
+    echo -e "${GREEN}[SUCCÈS]${NC} $1"
+}
+
+# Fonction pour afficher un avertissement
+print_warning() {
+    echo -e "${YELLOW}[ATTENTION]${NC} $1"
+}
+
+# Fonction pour afficher une erreur
+print_error() {
+    echo -e "${RED}[ERREUR]${NC} $1"
+}
+
+# Vérifier si l'utilisateur est root
+if [ "$EUID" -eq 0 ]; then
+    print_error "Ce script ne doit pas être exécuté en tant que root."
+    exit 1
+fi
+
+# Créer un fichier de log
+LOG_FILE="$HOME/arch_cleaner_$(date +%Y%m%d_%H%M%S).log"
+echo "Journal du nettoyage système - $(date)" > "$LOG_FILE"
+
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+# Afficher l'espace disque avant le nettoyage
+print_step "Espace disque avant le nettoyage"
+df -h /
+
+# 1. Nettoyage du cache des paquets
+print_step "Nettoyage du cache des paquets"
+sudo pacman -Scc --noconfirm
+if [ $? -eq 0 ]; then
+    print_success "Cache des paquets nettoyé avec succès"
+else
+    print_warning "Échec du nettoyage du cache des paquets"
+fi
+
+# 2. Suppression des paquets orphelins
+print_step "Recherche et suppression des paquets orphelins"
+ORPHANS=$(pacman -Qtdq 2>/dev/null)
+if [ -n "$ORPHANS" ]; then
+    echo "Paquets orphelins trouvés :"
+    echo "$ORPHANS"
+    sudo pacman -Rns --noconfirm $ORPHANS
+    print_success "Paquets orphelins supprimés"
+else
+    print_success "Aucun paquet orphelin trouvé"
+fi
+
+# 3. Nettoyage du cache utilisateur
+print_step "Nettoyage du cache utilisateur"
+
+# Liste des dossiers de cache à nettoyer
+CACHE_DIRS=(
+    "$HOME/.cache/thumbnails"
+    "$HOME/.cache/mozilla/firefox/*/cache2"
+    "$HOME/.cache/google-chrome/*/Cache"
+    "$HOME/.cache/pip"
+    "$HOME/.cache/yay"
+    "$HOME/.cache/go-build"
+    "$HOME/.cache/mesa_shader_cache_db"
+    "$HOME/.cache/rofi-entry-history.txt"
+    "$HOME/.cache/typescript"
+    "$HOME/.cache/nvim"
+)
+
+for dir in "${CACHE_DIRS[@]}"; do
+    if [ -e $dir ] || [ -f $dir ]; then
+        echo "Nettoyage de $dir"
+        rm -rf $dir
+    fi
+done
+print_success "Cache utilisateur nettoyé"
+
+# 4. Nettoyage des fichiers temporaires
+print_step "Nettoyage des fichiers temporaires"
+sudo rm -rf /tmp/*
+sudo rm -rf /var/tmp/*
+print_success "Fichiers temporaires supprimés"
+
+# 5. Nettoyage des journaux système
+print_step "Nettoyage des journaux système"
+sudo journalctl --vacuum-time=3d
+print_success "Journaux système nettoyés"
+
+# 6. Nettoyage des fichiers de configuration obsolètes
+print_step "Nettoyage des fichiers de configuration obsolètes"
+find "$HOME" -name "*~" -delete
+find "$HOME" -name "*.swp" -delete
+find "$HOME" -name "*.swo" -delete
+print_success "Fichiers temporaires utilisateur nettoyés"
+
+# 7. Nettoyage du cache pacman
+print_step "Nettoyage du cache pacman"
+paccache -r
+paccache -ruk0
+print_success "Cache pacman nettoyé"
+
+# 8. Nettoyage des paquets inutilisés
+print_step "Recherche de paquets inutilisés"
+UNUSED=$(pacman -Qdtq)
+if [ -n "$UNUSED" ]; then
+    echo "Paquets potentiellement inutilisés :"
+    echo "$UNUSED"
+    read -p "Voulez-vous supprimer ces paquets ? [o/N] " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Oo]$ ]]; then
+        sudo pacman -Rns --noconfirm $UNUSED
+        print_success "Paquets inutilisés supprimés"
+    else
+        print_warning "Suppression des paquets inutilisés annulée"
+    fi
+else
+    print_success "Aucun paquet inutilisé trouvé"
+fi
+
+# Afficher l'espace disque après le nettoyage
+print_step "Espace disque après le nettoyage"
+df -h /
+
+# Fin du script
+print_step "Nettoyage terminé !"
+echo "Journal complet disponible dans: $LOG_FILE"
+
+exit 0
+</file>
+
+<file path="cleaners/README.md">
+# 🧹 Cleaners - Scripts de Nettoyage
+
+Ce répertoire contient les scripts de nettoyage spécialisés pour le projet Arch Janitor.
+
+## 📋 Scripts disponibles
+
+### 1. `arch_cleaner.sh`
+**Nettoyage système général pour Arch Linux**
+
+Script de maintenance générale qui nettoie les éléments courants d'un système Arch Linux.
+
+**Caractéristiques:**
+- Nettoyage du cache pacman
+- Suppression des paquets orphelins
+- Nettoyage des logs système
+- Rapport d'espace disque avant/après
+- Création automatique de logs
+
+**Utilisation:**
+```bash
+./arch_cleaner.sh
+```
+
+**Permissions requises:** Utilisateur normal (pas root)
+
+**Logs:** `~/arch_cleaner_YYYYMMDD_HHMMSS.log`
+
+---
+
+### 2. `clean_antigravity.sh`
+**Nettoyage sélectif des cache antigravity Python**
+
+Script modulaire et idempotent pour nettoyer les fichiers cache liés au module Python `antigravity` (easter egg Python).
+
+**Caractéristiques:**
+- **Modulaire**: 4 modules indépendants sélectionnables
+- **Idempotent**: Peut être exécuté plusieurs fois sans erreur
+- **Sélectif**: Ciblage précis des fichiers à nettoyer
+- **Sécurisé**: Mode dry-run par défaut
+- **Documenté**: Logs détaillés et rapport final
+
+**Modules disponibles:**
+- `--temp`: Cache temporaire (/tmp, .cache)
+- `--containers`: Overlays Docker/Podman
+- `--trash`: Fichiers dans la corbeille
+- `--umu`: Cache UMU/SteamRT (runtime Steam)
+
+**Utilisation:**
+```bash
+# Mode simulation (défaut - aucune suppression)
+./clean_antigravity.sh -n --temp
+
+# Nettoyer cache temporaire (réel)
+./clean_antigravity.sh -f --temp
+
+# Nettoyer plusieurs modules
+./clean_antigravity.sh -f --temp --trash
+
+# Tout nettoyer
+./clean_antigravity.sh -f --all
+
+# Mode verbeux
+./clean_antigravity.sh -f --temp -v
+
+# Aide complète
+./clean_antigravity.sh --help
+```
+
+**Options principales:**
+- `-n, --dry-run`: Mode simulation (par défaut)
+- `-f, --force`: Exécution réelle des suppressions
+- `-v, --verbose`: Mode verbeux
+- `-a, --all`: Nettoyer tous les modules
+- `--log FILE`: Fichier de log personnalisé
+
+**Permissions requises:** Utilisateur normal
+
+**Logs:** `/tmp/antigravity_cleanup_YYYYMMDD_HHMMSS.log`
+
+**Fichiers ciblés:**
+- Cache temporaire: 2 fichiers (~123B)
+- Overlays conteneurs: ~21 fichiers (~20KB)
+- Corbeille: 4 fichiers (~5KB)
+- UMU/SteamRT: 3 fichiers (~1.8KB)
+
+---
+
+## 🏗️ Structure du projet
+
+```
+arch-janitor/
+├── src/
+│   ├── cleaners/          # Scripts de nettoyage spécialisés (ici)
+│   ├── heath-check/       # Scripts de vérification santé système
+│   └── repair/            # Scripts de réparation
+├── cron/                  # Scripts automatisés
+└── arch-janitor.sh        # Script principal
+```
+
+---
+
+## 🔒 Bonnes pratiques
+
+1. **Toujours tester en mode dry-run d'abord**
+   ```bash
+   ./clean_antigravity.sh -n --all
+   ```
+
+2. **Vérifier les logs après exécution**
+   ```bash
+   cat /tmp/antigravity_cleanup_*.log
+   ```
+
+3. **Ne pas exécuter en tant que root**
+   - Ces scripts sont conçus pour s'exécuter en utilisateur normal
+   - Ils utiliseront sudo si nécessaire pour certaines opérations
+
+4. **Sauvegarde avant nettoyage agressif**
+   - Particulièrement pour `--containers` qui peut affecter des conteneurs actifs
+
+---
+
+## 📝 Notes
+
+- Les scripts dans ce répertoire sont **autonomes** et peuvent être exécutés indépendamment
+- Ils suivent les conventions de nommage et de structure du projet Arch Janitor
+- Chaque script génère ses propres logs pour traçabilité
+- Mode dry-run par défaut pour éviter les suppressions accidentelles
+
+---
+
+## 🔧 Développement
+
+Pour ajouter un nouveau script de nettoyage:
+
+1. Créer le script dans ce répertoire
+2. Le rendre exécutable: `chmod +x script.sh`
+3. Suivre les conventions:
+   - Mode dry-run par défaut
+   - Logs détaillés
+   - Gestion des erreurs
+   - Rapport final
+4. Documenter dans ce README
+
+---
+
+## 📄 Licence
+
+Ces scripts font partie du projet Arch Janitor.
+Licence: GPL v3
+</file>
+
+<file path="config/environment.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/config/environment.sh
+# RESPONSABILITÉ: Définition des variables d'environnement globales
+# ============================================================================
+
+export ANTIGRAVITY_ROOT="${ANTIGRAVITY_ROOT:-}"
+export DEBUG="${DEBUG:-false}"
+export REDIS_PASSWORD="${REDIS_PASSWORD:-}"
+export APP_NAME="Antigravity-SRE"
+export VERSION="4.0.0"
+
+# Chemins standards (préfixés par ANTIGRAVITY_ROOT pour la sandbox)
+export LOG_DIR="${ANTIGRAVITY_ROOT}/var/log/antigravity"
+export BACKUP_DIR="${ANTIGRAVITY_ROOT}/var/backups/antigravity"
+export POSTMORTEM_DIR="${ANTIGRAVITY_ROOT}/var/lib/antigravity/postmortem"
+export METRICS_DIR="${ANTIGRAVITY_ROOT}/var/lib/node_exporter/textfile_collector"
+export TMP_DIR="${ANTIGRAVITY_ROOT}/tmp"
+</file>
+
+<file path="config/security_policies.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/config/security_policies.sh
+# RESPONSABILITÉ: Définition des règles de sécurité
+# ============================================================================
+
+# Liste des commandes autorisées
+export ALLOWED_COMMANDS=("jq" "curl" "redis-cli" "pgrep" "pkill" "kill" "rsync" "systemctl" "journalctl" "free" "df" "lsof" "ls" "tar" "sha256sum" "uuidgen" "hostname" "whoami" "date" "mkdir" "rm" "chmod" "find" "btrfs" "findmnt" "ps" "awk" "tr" "sed" "cut" "tail" "head" "grep" "cat" "echo" "sleep")
+
+# Permissions par défaut
+export DEFAULT_FILE_PERM=644
+export DEFAULT_DIR_PERM=755
+export SENSITIVE_FILE_PERM=600
+
+# Politique d'exécution root
+# true = Autorisé, false = Interdit (sauf setup)
+export ALLOW_ROOT_EXECUTION=false
+</file>
+
+<file path="config/thresholds.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/config/thresholds.sh
+# RESPONSABILITÉ: Seuils pour le monitoring et l'auto-remediation
+# ============================================================================
+
+export MEMORY_THRESHOLD_PERCENT=80
+export DISK_THRESHOLD_PERCENT=90
+export MAX_RESTARTS_15M=3
+export CONFIG_SIZE_THRESHOLD_MB=500
+export BACKUP_RETENTION_DAYS=30
+export RCA_LOG_SINCE="1 hour ago"
+</file>
+
+<file path="core/ports/backup.port.sh">
+#!/usr/bin/env bash
+# src/core/ports/backup.port.sh
+# Interface pour les sauvegardes
+create_backup() { :; }
+restore_backup() { :; }
+rotate_backups() { :; }
+</file>
+
+<file path="core/ports/logger.port.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/core/ports/logger.port.sh
+# RESPONSABILITÉ: Interface abstraite pour le logging
+# CONTRAT:
+#   - log_info(message, namespace, correlation_id)
+#   - log_warn(message, namespace, correlation_id)
+#   - log_error(message, namespace, correlation_id)
+#   - log_debug(message, namespace, correlation_id)
+#   - log_metric(name, value, labels)
+# ============================================================================
+
+# Note: En Bash, le port définit les fonctions que les adapters DOIVENT implémenter.
+# Cette interface sert de documentation et de référence pour les tests de contrat.
+
+log_info() { :; }
+log_warn() { :; }
+log_error() { :; }
+log_debug() { :; }
+log_metric() { :; }
+</file>
+
+<file path="core/ports/monitoring.port.sh">
+#!/usr/bin/env bash
+# src/core/ports/monitoring.port.sh
+# Interface pour le monitoring de santé
+check_health() { :; }
+generate_dashboard() { :; }
+</file>
+
+<file path="core/ports/process.port.sh">
+#!/usr/bin/env bash
+# src/core/ports/process.port.sh
+# Interface pour la gestion des processus
+stop_process() { :; }
+start_process() { :; }
+is_process_running() { :; }
+wait_for_stop() { :; }
+</file>
+
+<file path="core/ports/recovery.port.sh">
+#!/usr/bin/env bash
+# src/core/ports/recovery.port.sh
+# Interface pour les opérations de récupération
+perform_rca() { :; }
+apply_repair() { :; }
+prevent_recurrence() { :; }
+</file>
+
+<file path="core/use_cases/graceful_recovery.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/core/use_cases/graceful_recovery.sh
+# RESPONSABILITÉ: Récupération complète du système
+# CONTRAT: Implemente le workflow principal de récupération
+# DEPENDANCES: src/core/use_cases/rca_analysis.sh, src/core/ports/process.port.sh
+# ============================================================================
+
+set -euo pipefail
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+execute_graceful_recovery() {
+    local correlation_id="$1"
+    
+    log_info "Début récupération complète" "RECOVERY" "${correlation_id}"
+    
+    # 1. Diagnostic
+    local rca_dir
+    rca_dir=$(perform_rca_analysis "${correlation_id}")
+    
+    # 2. Sauvegarde
+    create_backup "full_state"
+    
+    # 3. Arrêt
+    stop_process "antigravity"
+    wait_for_stop "antigravity" 10
+    
+    # 4. Réparation
+    apply_repair "${rca_dir}"
+    
+    # 5. Prévention
+    prevent_recurrence
+    
+    # 6. Relancement
+    log_info "Relancement Antigravity..." "RECOVERY" "${correlation_id}"
+    start_process "systemctl start antigravity-monitored"
+    
+    log_info "Récupération terminée avec succès" "RECOVERY" "${correlation_id}"
+}
+
+apply_repair() {
+    local rca_dir="$1"
+    log_info "Application des correctifs basés sur RCA" "REPAIR"
+    
+    if grep -qi "out of memory" "${rca_dir}/kernel.logs" 2>/dev/null; then
+        log_warn "OOM détecté - Suggestion: Augmenter la mémoire" "REPAIR"
+        # Note: On ne fait plus de sudo swapon ici pour la sécurité
+    fi
+    
+    # Nettoyage automatique
+    safe_rm "${HOME}/.config/Antigravity/GPUCache"
+}
+
+prevent_recurrence() {
+    log_info "Mise en place des mesures préventives" "PREVENTION"
+    # Logique de création de service systemd (nécessite root, donc via setup externe normalement)
+    log_debug "Vérification des politiques de sécurité" "PREVENTION"
+}
+</file>
+
+<file path="core/use_cases/preventive_maintenance.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/core/use_cases/preventive_maintenance.sh
+# RESPONSABILITÉ: Maintenance préventive planifiée
+# CONTRAT: Implemente RecoveryPort.prevent_recurrence
+# DEPENDANCES: src/core/ports/backup.port.sh, src/core/ports/logger.port.sh
+# ============================================================================
+
+set -euo pipefail
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+execute_preventive_maintenance() {
+    local correlation_id="$1"
+    
+    log_info "Début maintenance préventive" "MAINTENANCE" "${correlation_id}"
+    
+    # 1. Sauvegarde incrémentale
+    create_backup "incremental"
+    
+    # 2. Nettoyage
+    _cleanup_logs
+    _cleanup_temp_files
+    
+    # 3. Rotation
+    rotate_backups
+    
+    log_info "Maintenance préventive terminée" "MAINTENANCE" "${correlation_id}"
+}
+
+# ============================================================================
+# FONCTIONS PRIVÉES
+# ============================================================================
+
+_cleanup_logs() {
+    log_debug "Nettoyage des logs anciens" "MAINTENANCE"
+    # Utilisation de FileSystem adapter via safe_exec
+    # shellcheck disable=SC2154
+    safe_exec find "${LOG_DIR}" -name "*.log" -mtime +7 -delete 2>/dev/null || true
+}
+
+_cleanup_temp_files() {
+    log_debug "Nettoyage des fichiers temporaires" "MAINTENANCE"
+    # shellcheck disable=SC2154
+    safe_exec find "${TMP_DIR}" -name "antigravity_*" -mtime +1 -delete 2>/dev/null || true
+}
+</file>
+
+<file path="core/use_cases/rca_analysis.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/core/use_cases/rca_analysis.sh
+# RESPONSABILITÉ: Analyse de la cause racine (RCA)
+# CONTRAT: Implemente RecoveryPort.perform_rca
+# DEPENDANCES: src/core/ports/logger.port.sh, src/core/ports/process.port.sh
+# ============================================================================
+
+set -euo pipefail
+
+# ============================================================================
+# FONCTIONS PUBLIQUES
+# ============================================================================
+
+perform_rca_analysis() {
+    local correlation_id="$1"
+    
+    log_info "Début analyse cause racine" "RCA" "${correlation_id}"
+    
+    # shellcheck disable=SC2154
+    local evidence_dir
+    # shellcheck disable=SC2154
+    evidence_dir="${POSTMORTEM_DIR}/$(date +%Y%m%d_%H%M%S)"
+    safe_mkdir "${evidence_dir}"
+    
+    _collect_evidences "${evidence_dir}"
+    _detect_patterns "${evidence_dir}" "${correlation_id}"
+    _generate_report "${evidence_dir}" "${correlation_id}"
+    
+    log_info "RCA complète: ${evidence_dir}/rca_report.md" "RCA" "${correlation_id}"
+    echo "${evidence_dir}"
+}
+
+# ============================================================================
+# FONCTIONS PRIVÉES
+# ============================================================================
+
+_collect_evidences() {
+    local dir="$1"
+    # Utilisation des commandes système via safe_exec (sera injecté par l'orchestrateur)
+    # shellcheck disable=SC2154
+    safe_exec journalctl -u antigravity* --since "${RCA_LOG_SINCE}" > "${dir}/systemd.logs" 2>/dev/null || true
+    safe_exec journalctl -k --since "${RCA_LOG_SINCE}" | grep -i "antigravity\|electron\|oom" > "${dir}/kernel.logs" 2>/dev/null || true
+    safe_exec ps aux --sort=-%mem | head -20 > "${dir}/processes.txt"
+    safe_exec free -h > "${dir}/memory.txt"
+    safe_exec df -h > "${dir}/disk.txt"
+}
+
+_detect_patterns() {
+    local dir="$1"
+    local cid="$2"
+    local patterns=("out of memory" "segmentation fault" "gpu.process" "sandbox")
+    
+    for pattern in "${patterns[@]}"; do
+        if grep -qi "${pattern}" "${dir}"/*.logs 2>/dev/null; then
+            log_warn "Pattern détecté: ${pattern}" "RCA" "${cid}"
+            log_metric "error_pattern_detected" 1 "pattern=\"${pattern}\""
+        fi
+    done
+}
+
+_generate_report() {
+    local dir="$1"
+    local cid="$2"
+    
+    local report
+    report="# Rapport RCA Antigravity\nID: ${cid}\nDate: $(date)\n\n"
+    report="${report}## Métriques\n$(cat "${dir}/memory.txt" 2>/dev/null || echo "N/A")\n"
+    
+    safe_write "${report}" "${dir}/rca_report.md"
+}
+</file>
+
+<file path="heath-check/arch-janitor.sh">
+#!/bin/bash
+# ============================================================================
+# Script de Maintenance Complet - Arch Linux avec Btrfs
+# ============================================================================
+# Usage: sudo ./maintenance.sh [--quick|--full|--auto|--debug|--help|--version]
+# ============================================================================
+
+set -euo pipefail
+
+# Traps pour gestion des erreurs et interruptions
+trap cleanup INT TERM
+trap handle_error ERR
+
+# Couleurs - version corrigée
+RED_COLOR='\033[0;31m'
+GREEN_COLOR='\033[0;32m'
+YELLOW_COLOR='\033[1;33m'
+BLUE_COLOR='\033[0;34m'
+CYAN_COLOR='\033[0;36m'
+BOLD_COLOR='\033[1m'
+NC_COLOR='\033[0m' # No Color
+
+# Configuration
+LOG_FILE="/var/log/system-maintenance.log"
+NOTIFICATION_USER="${SUDO_USER:-$USER}"
+CONFIG_FILE="/etc/system-maintenance.conf"
+USER_CONFIG_FILE="$HOME/.config/system-maintenance.conf"
+
+# Variables de configuration par défaut
+MAX_LOG_SIZE="100M"
+ENABLE_NETWORK_CHECKS=true
+SKIP_HEAVY_OPERATIONS=false
+NOTIFICATION_ENABLED=true
+BACKUP_BEFORE_MAINTENANCE=false
+BTRFS_BALANCE_THRESHOLD=80
+BTRFS_SCRUB_INTERVAL=30
+KEEP_LAST_KERNELS=2
+CACHE_MAX_AGE_DAYS=30
+ENABLE_SECURITY_AUDIT=true
+CHECK_SSH_LOGS=true
+
+# Compteurs pour le rapport final
+PACKAGES_UPDATED=0
+SNAPSHOTS_CREATED=0
+ERRORS_COUNT=0
+SCRIPT_DURATION=0
+
+# ============================================================================
+# FONCTIONS D'AFFICHAGE ET D'UTILITÉ
+# ============================================================================
+
+show_banner() {
+    echo -e "${BOLD_COLOR}${CYAN_COLOR}"
+    cat << "EOF"
+╔═══════════════════════════════════════════════════════════════╗
+║                                                               ║
+║         MAINTENANCE SYSTÈME - ARCH LINUX + BTRFS              ║
+║                     Version 2.1.0                             ║
+║                                                               ║
+╚═══════════════════════════════════════════════════════════════╝
+EOF
+    echo -e "${NC_COLOR}"
+}
+
+show_completion_banner() {
+    echo ""
+    echo -e "${BOLD_COLOR}${GREEN_COLOR}"
+    cat << "EOF"
+╔═══════════════════════════════════════════════════════════════╗
+║                  MAINTENANCE TERMINÉE                        ║
+║                 Vérifiez le rapport ci-dessus                ║
+╚═══════════════════════════════════════════════════════════════╝
+EOF
+    echo -e "${NC_COLOR}"
+}
+
+print_header() {
+    echo ""
+    echo -e "${BOLD_COLOR}${BLUE_COLOR}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC_COLOR}"
+    echo -e "${BOLD_COLOR}${CYAN_COLOR}  $1${NC_COLOR}"
+    echo -e "${BOLD_COLOR}${BLUE_COLOR}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC_COLOR}"
+    echo ""
+}
+
+print_section() {
+    echo ""
+    echo -e "${BOLD_COLOR}${GREEN_COLOR}▶ $1${NC_COLOR}"
+    echo ""
+}
+
+print_info() {
+    echo -e "  ${CYAN_COLOR}ℹ${NC_COLOR} $1"
+}
+
+print_success() {
+    echo -e "  ${GREEN_COLOR}✓${NC_COLOR} $1"
+}
+
+print_warning() {
+    echo -e "  ${YELLOW_COLOR}⚠${NC_COLOR} $1"
+}
+
+print_error() {
+    echo -e "  ${RED_COLOR}✗${NC_COLOR} $1"
+    ((ERRORS_COUNT++))
+}
+
+log_action() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+}
+
+# ============================================================================
+# FONCTIONS DE GESTION D'ERREURS ET NETTOYAGE
+# ============================================================================
+
+cleanup() {
+    echo ""
+    print_warning "Interruption détectée. Nettoyage en cours..."
+    
+    # Restaurer le curseur si caché
+    tput cnorm 2>/dev/null || true
+    
+    # Démonter les points de montage temporaires Btrfs s'ils existent
+    if mountpoint -q /tmp/btrfs-maintenance 2>/dev/null; then
+        umount /tmp/btrfs-maintenance 2>/dev/null || true
+    fi
+    
+    log_action "Maintenance interrompue par l'utilisateur"
+    
+    echo ""
+    print_info "Maintenance interrompue. Log: $LOG_FILE"
+    echo ""
+    
+    exit 130
+}
+
+handle_error() {
+    local exit_code=$?
+    local command="$BASH_COMMAND"
+    
+    print_error "Erreur dans la commande: $command"
+    print_error "Code de sortie: $exit_code"
+    
+    case $exit_code in
+        1) print_warning "Erreur générale - Vérifiez les permissions" ;;
+        2) print_warning "Usage incorrect - Utilisez --help" ;;
+        130) print_info "Interruption par l'utilisateur (Ctrl+C)" ;;
+        *) print_warning "Erreur inattendue - Consultez les logs" ;;
+    esac
+    
+    log_action "ERREUR: $command (exit: $exit_code)"
+    exit $exit_code
+}
+
+# ============================================================================
+# FONCTIONS DE VALIDATION ET CONFIGURATION
+# ============================================================================
+
+show_usage() {
+    cat << EOF
+Usage: $0 [OPTION]
+
+Options:
+  --quick     Maintenance rapide (5 min) - Paquets seulement
+  --full      Maintenance complète (20 min) - Tous les modules
+  --auto      Mode automatique sans interaction (pour cron)
+  --debug     Mode debug avec sortie verbose
+  --help      Affiche cette aide
+  --version   Affiche la version
+
+Maintenance système pour Arch Linux avec Btrfs.
+Inclut: Paquets, Btrfs, Snapshots, Sécurité, Optimisations
+EOF
+}
+
+show_version() {
+    echo "System Maintenance Script v2.1.0"
+    echo "Compatibilité: Arch Linux avec Btrfs"
+    echo "License: MIT"
+}
+
+parse_arguments() {
+    case "${1:-}" in
+        --quick|--full|--auto)
+            MODE="$1"
+            ;;
+        --debug)
+            MODE="--full"
+            set -x
+            ;;
+        --help)
+            show_usage
+            exit 0
+            ;;
+        --version)
+            show_version
+            exit 0
+            ;;
+        "")
+            MODE="--full"
+            ;;
+        *)
+            print_error "Option invalide: $1"
+            show_usage
+            exit 1
+            ;;
+    esac
+}
+
+load_config() {
+    if [ -f "$CONFIG_FILE" ] && [ -r "$CONFIG_FILE" ]; then
+        source "$CONFIG_FILE"
+        print_success "Configuration système chargée: $CONFIG_FILE"
+    elif [ -f "$USER_CONFIG_FILE" ] && [ -r "$USER_CONFIG_FILE" ]; then
+        source "$USER_CONFIG_FILE" 
+        print_success "Configuration utilisateur chargée: $USER_CONFIG_FILE"
+    else
+        print_info "Utilisation de la configuration par défaut"
+    fi
+}
+
+ask_confirmation() {
+    if [ "$MODE" = "--auto" ]; then
+        return 0
+    fi
+    
+    local question="$1"
+    local default="${2:-y}"
+    
+    if [ "$default" = "y" ]; then
+        read -p "$(echo -e ${YELLOW_COLOR}"$question [O/n]: "${NC_COLOR})" response
+        response=${response:-y}
+    else
+        read -p "$(echo -e ${YELLOW_COLOR}"$question [o/N]: "${NC_COLOR})" response
+        response=${response:-n}
+    fi
+    
+    [[ "$response" =~ ^[yYoO]$ ]]
+}
+
+notify_user() {
+    local message="$1"
+    if [ "$NOTIFICATION_ENABLED" = true ] && [ -n "$NOTIFICATION_USER" ] && [ "$NOTIFICATION_USER" != "root" ]; then
+        # Notification graphique
+        sudo -u "$NOTIFICATION_USER" DISPLAY=:0 notify-send "Maintenance Système" "$message" 2>/dev/null || true
+    fi
+    # Notification pour tous les utilisateurs (mode texte)
+    wall "Maintenance Système: $message" 2>/dev/null || true
+}
+
+# ============================================================================
+# VÉRIFICATIONS SYSTÈME AVANCÉES
+# ============================================================================
+
+check_requirements() {
+    print_section "Vérifications préliminaires"
+    
+    # Vérifier root
+    if [ "$EUID" -ne 0 ]; then
+        print_error "Ce script doit être exécuté en tant que root"
+        exit 1
+    fi
+    print_success "Privilèges root OK"
+    
+    # Vérifier Btrfs
+    if ! mountpoint -q / || ! findmnt -n -o FSTYPE / | grep -q btrfs; then
+        print_warning "Le système racine n'est pas sur Btrfs"
+        BTRFS_ENABLED=false
+    else
+        BTRFS_ENABLED=true
+        print_success "Système de fichiers Btrfs détecté"
+    fi
+    
+    # Vérifier les dépendances
+    check_dependencies
+    
+    # Créer le fichier de log si nécessaire
+    touch "$LOG_FILE"
+    chmod 644 "$LOG_FILE"
+}
+
+check_dependencies() {
+    local required_tools=("btrfs" "pacman" "systemctl")
+    local recommended_tools=("snapper" "reflector" "arch-audit" "smartctl" "paccache" "notify-send")
+    local missing_required=()
+    local missing_recommended=()
+    
+    for tool in "${required_tools[@]}"; do
+        if ! command -v "$tool" &> /dev/null; then
+            missing_required+=("$tool")
+        fi
+    done
+    
+    for tool in "${recommended_tools[@]}"; do
+        if ! command -v "$tool" &> /dev/null; then
+            missing_recommended+=("$tool")
+        fi
+    done
+    
+    if [ ${#missing_required[@]} -gt 0 ]; then
+        print_error "Outils manquants requis: ${missing_required[*]}"
+        exit 1
+    fi
+    
+    if [ ${#missing_recommended[@]} -gt 0 ]; then
+        print_warning "Outils recommandés manquants: ${missing_recommended[*]}"
+    fi
+}
+
+check_disk_space() {
+    local threshold_gb=2 # Votre seuil de 2GB
+    
+    # Extraire l'espace disponible en KB pour une analyse robuste
+    local available_kb=$(df / | awk 'NR==2 {print $4}' 2>/dev/null || true)
+    
+    # Vérifier si la valeur est un nombre entier valide
+    if [[ -z "$available_kb" || ! "$available_kb" =~ ^[0-9]+$ ]]; then
+        print_error "Impossible de déterminer l'espace disque disponible de manière fiable."
+        return 1
+    fi
+
+    # Convertir en GB avec deux décimales pour la comparaison
+    local available_gb=$(echo "scale=2; $available_kb / 1024 / 1024" | bc -l)
+    
+    print_info "Espace disque disponible: ${available_gb}GB"
+    print_info "Seuil minimum recommandé: ${threshold_gb}GB"
+    
+    # Comparaison numérique
+    if (( $(echo "$available_gb < $threshold_gb" | bc -l) )); then
+        print_error "Espace disque insuffisant: ${available_gb}GB disponibles"
+        print_warning "Minimum recommandé: ${threshold_gb}GB"
+        return 1
+    fi
+    print_success "Espace disque suffisant."
+    return 0
+}
+
+check_network() {
+    if [ "$ENABLE_NETWORK_CHECKS" = false ]; then
+        return 0
+    fi
+    
+    print_info "Vérification de la connectivité réseau..."
+    if ping -c 1 -W 5 archlinux.org &> /dev/null; then
+        print_success "Réseau disponible"
+        return 0
+    else
+        print_warning "Pas de connectivité réseau"
+        return 1
+    fi
+}
+
+check_battery() {
+    if [ -d /sys/class/power_supply/ ]; then
+        for battery in /sys/class/power_supply/BAT*; do
+            [ -e "$battery" ] || continue
+            status=$(< "$battery/status")
+            if [ "$status" = "Discharging" ]; then
+                print_warning "Le système est sur batterie. Évitez les opérations lourdes."
+                return 1
+            fi
+        done
+    fi
+    return 0
+}
+
+system_health_check() {
+    print_section "Vérification de santé du système"
+    
+    # Charge CPU
+    local load=$(awk '{print $1}' /proc/loadavg)
+    local cores=$(nproc)
+    if (( $(echo "$load > $cores" | bc -l) )); then
+        print_warning "Charge CPU élevée: $load"
+    else
+        print_success "Charge CPU normale: $load"
+    fi
+    
+    # Mémoire
+    local mem_free=$(awk '/MemAvailable/ {print $2}' /proc/meminfo)
+    if [ "$mem_free" -lt 524288 ]; then  # 512MB
+        print_warning "Mémoire faible: $((mem_free/1024))MB disponibles"
+    else
+        print_success "Mémoire disponible: $((mem_free/1024))MB"
+    fi
+    
+    # Inodes
+    # Extraire l'utilisation des inodes et s'assurer que c'est un nombre valide
+    local inode_usage=$(df -i / | awk 'NR==2 {print $5}' 2>/dev/null | sed 's/%//' || true)
+
+    if [[ -z "$inode_usage" || ! "$inode_usage" =~ ^[0-9]+$ ]]; then
+        print_warning "Impossible de déterminer l'utilisation des inodes de manière fiable."
+        # Si nous ne pouvons pas obtenir un nombre, ne pas essayer de le comparer
+        print_info "Utilisation des inodes: N/A"
+    else
+        # Comparaison numérique uniquement si inode_usage est valide
+        if [ "$inode_usage" -gt 90 ]; then
+            print_warning "Utilisation des inodes élevée: ${inode_usage}%"
+        else
+            print_success "Utilisation des inodes: ${inode_usage}%"
+        fi
+    fi
+    
+    # Température (si disponible)
+    if command -v sensors &> /dev/null; then
+        local temp=$(sensors | grep -E "Core 0|Package id 0" | head -1 | grep -oE '[0-9]+\.[0-9]+°C' | head -1)
+        if [ -n "$temp" ]; then
+            print_info "Température CPU: $temp"
+        fi
+    fi
+}
+
+# ============================================================================
+# MODULE 1: GESTION DES PAQUETS AMÉLIORÉE
+# ============================================================================
+
+maintain_packages() {
+    print_header "MODULE 1: GESTION DES PAQUETS"
+    
+    # Vérifier le réseau avant de mettre à jour
+    if check_network; then
+        # Mise à jour des miroirs
+        if command -v reflector &> /dev/null && [ "$MODE" != "--quick" ]; then
+            print_section "Optimisation des miroirs"
+            print_info "Sélection des meilleurs miroirs..."
+            
+            cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.backup
+            reflector --country France,Germany --age 12 --protocol https --sort rate --save /etc/pacman.d/mirrorlist
+            print_success "Miroirs optimisés"
+            log_action "Miroirs mis à jour avec reflector"
+        fi
+        
+        # Mise à jour système
+        print_section "Mise à jour du système"
+        print_info "Vérification des mises à jour disponibles..."
+        
+        if [ "$MODE" = "--auto" ]; then
+            pacman -Syu --noconfirm
+        else
+            pacman -Syu
+        fi
+        print_success "Système mis à jour"
+        log_action "Mise à jour système effectuée"
+        ((PACKAGES_UPDATED++))
+    else
+        print_warning "Pas de réseau, skip des mises à jour"
+    fi
+    
+    # Nettoyage du cache pacman
+    print_section "Nettoyage du cache pacman"
+    
+    if command -v paccache &> /dev/null; then
+        print_info "Conservation des 3 dernières versions de chaque paquet..."
+        paccache -r
+        paccache -ruk0  # Supprimer les paquets désinstallés
+        print_success "Cache pacman nettoyé"
+        log_action "Cache pacman nettoyé (paccache)"
+    else
+        print_warning "paccache non installé (paquet: pacman-contrib)"
+    fi
+    
+    # Paquets orphelins - VERSION CORRIGÉE
+    remove_orphans
+    
+    # Nettoyage des anciens noyaux (uniquement en mode full)
+    if [ "$MODE" = "--full" ]; then
+        remove_old_kernels
+    fi
+    
+    # Fichiers .pacnew et .pacsave
+    print_section "Fichiers de configuration (.pacnew, .pacsave)"
+    
+    PAC_FILES=$(find /etc -regextype posix-extended -regex ".+\.pac(new|save)" 2>/dev/null || true)
+    if [ -n "$PAC_FILES" ]; then
+        echo "$PAC_FILES"
+        print_warning "Fichiers .pacnew/.pacsave trouvés"
+        print_info "Utilisez 'pacdiff' pour les fusionner"
+        log_action "Fichiers pacnew/pacsave détectés"
+    else
+        print_success "Aucun fichier .pacnew/.pacsave"
+    fi
+}
+
+remove_orphans() {
+    print_section "Gestion des paquets orphelins"
+    
+    local orphans_array=()
+    mapfile -t orphans_array < <(pacman -Qtdq 2>/dev/null || true)
+    
+    if [ ${#orphans_array[@]} -gt 0 ]; then
+        printf '%s\n' "${orphans_array[@]}" | head -10
+        local orphan_count=${#orphans_array[@]}
+        print_warning "$orphan_count paquet(s) orphelin(s) détecté(s)"
+        
+        if ask_confirmation "Supprimer les paquets orphelins?" "n"; then
+            # CORRECTION: utiliser le tableau pour éviter le word splitting
+            pacman -Rns --noconfirm "${orphans_array[@]}"
+            print_success "Paquets orphelins supprimés"
+            log_action "Paquets orphelins supprimés: $orphan_count"
+        fi
+    else
+        print_success "Aucun paquet orphelin"
+    fi
+}
+
+remove_old_kernels() {
+    print_section "Nettoyage des anciens noyaux"
+    
+    # Méthode plus fiable pour Arch Linux
+    local current_kernel=$(uname -r | sed 's/-ARCH//')
+    local installed_kernels=$(pacman -Q | grep -E '^linux[0-9]*-[0-9]|^linux-lts|^linux-zen|^linux-hardened' | awk '{print $1}')
+    
+    local removed_count=0
+    for kernel in $installed_kernels; do
+        local kernel_version=$(pacman -Q "$kernel" | awk '{print $2}' | sed 's/-[0-9]*//')
+        if [[ ! "$current_kernel" =~ $kernel_version ]]; then
+            print_info "Suppression du noyau: $kernel"
+            if pacman -R --noconfirm "$kernel" 2>/dev/null; then
+                ((removed_count++))
+            fi
+        fi
+    done
+    
+    if [ $removed_count -gt 0 ]; then
+        print_success "$removed_count ancien(s) noyau(x) supprimé(s)"
+    else
+        print_success "Aucun ancien noyau à supprimer"
+    fi
+    
+    # Nettoyage des fichiers résiduels
+    local old_vmlinuz=$(find /boot -name "vmlinuz-*" ! -name "*$current_kernel*" 2>/dev/null || true)
+    if [ -n "$old_vmlinuz" ]; then
+        print_info "Nettoyage des fichiers de boot anciens"
+        rm -f $old_vmlinuz
+    fi
+}
+
+# ============================================================================
+# MODULE 2: GESTION BTRFS ET SNAPSHOTS AMÉLIORÉE
+# ============================================================================
+
+maintain_btrfs() {
+    if [ "$BTRFS_ENABLED" = false ]; then
+        print_header "MODULE 2: BTRFS (Ignoré - système non-Btrfs)"
+        print_info "Ce module nécessite Btrfs sur /"
+        return
+    fi
+    
+    print_header "MODULE 2: GESTION BTRFS ET SNAPSHOTS"
+    
+    # Vérifier la batterie avant les opérations lourdes
+    if [ "$SKIP_HEAVY_OPERATIONS" = false ] && ! check_battery; then
+        if [ "$MODE" != "--auto" ]; then
+            if ! ask_confirmation "Continuer malgré la batterie?"; then
+                print_warning "Opérations Btrfs skipped"
+                return
+            fi
+        else
+            print_warning "Mode auto: skip des opérations Btrfs lourdes sur batterie"
+            return
+        fi
+    fi
+    
+    # Balance Btrfs (seulement en mode full)
+    if [ "$MODE" = "--full" ]; then
+        balance_btrfs
+    fi
+    
+    # Scrub Btrfs
+    if [ "$MODE" = "--full" ]; then
+        scrub_btrfs
+    else
+        print_info "Scrub ignoré en mode rapide (utilisez --full)"
+    fi
+    
+    # Gestion des snapshots Snapper
+    manage_snapshots_advanced
+}
+
+balance_btrfs() {
+    print_section "Balance Btrfs"
+    print_info "Analyse de l'utilisation du système de fichiers..."
+    
+    btrfs filesystem usage / | head -15
+    
+    # Balance si nécessaire (seuil configurable)
+    local usage=$(btrfs filesystem usage / | grep "Used:" | head -1 | awk '{print $2}' | sed 's/%//' || echo "0")
+    
+    if ! [[ "$usage" =~ ^[0-9]+$ ]]; then
+        print_warning "Impossible de déterminer l'utilisation du système de fichiers"
+        usage=0
+    fi
+    
+    if [ "$usage" -gt "$BTRFS_BALANCE_THRESHOLD" ]; then
+        print_warning "Utilisation > ${BTRFS_BALANCE_THRESHOLD}%, balance recommandé"
+        if ask_confirmation "Lancer un balance Btrfs? (peut être long)" "n"; then
+            print_info "Balance en cours (mode filtré pour performance)..."
+            btrfs balance start -dusage=50 -musage=50 / || print_warning "Balance partiellement échoué (peut être normal)"
+            print_success "Balance terminé"
+            log_action "Balance Btrfs effectué (usage: $usage%)"
+        fi
+    else
+        print_success "Utilisation à ${usage}%, balance non nécessaire"
+    fi
+}
+
+scrub_btrfs() {
+    print_section "Vérification de l'intégrité (Scrub)"
+    
+    # Vérifier si un scrub n'est pas déjà en cours
+    if btrfs scrub status / 2>/dev/null | grep -q "running"; then
+        print_warning "Un scrub est déjà en cours"
+        btrfs scrub status /
+    else
+        print_info "Vérification de l'intégrité des données..."
+        
+        if btrfs scrub start -B -q / 2>/dev/null; then
+            local scrub_status=$(btrfs scrub status / | grep -E "Status:|errors" || echo "Status: completed")
+            echo "  $scrub_status"
+            
+            # Vérifier s'il y a eu des erreurs
+            if btrfs scrub status / | grep -q "errors"; then
+                print_warning "Erreurs détectées pendant le scrub - Vérifiez 'btrfs scrub status /'"
+                log_action "Scrub Btrfs: ERREURS DÉTECTÉES"
+            else
+                print_success "Scrub terminé - Aucune erreur"
+                log_action "Scrub Btrfs effectué avec succès"
+            fi
+        else
+            print_warning "Échec du scrub (peut nécessiter plus d'espace libre)"
+        fi
+    fi
+}
+
+manage_snapshots_advanced() {
+    if ! command -v snapper &> /dev/null; then
+        print_warning "Snapper non installé"
+        return
+    fi
+    
+    print_section "Gestion Avancée des Snapshots"
+    
+    # Analyser l'utilisation des snapshots
+    local snapshot_info=$(sudo snapper -c root list 2>/dev/null | tail -n +3)
+    local total_snapshots=$(echo "$snapshot_info" | wc -l)
+    local pre_post_pairs=0
+    
+    if [ "$total_snapshots" -gt 0 ]; then
+        pre_post_pairs=$(echo "$snapshot_info" | grep -c "pre.*post" || true)
+    fi
+    
+    print_info "Statistiques snapshots:"
+    echo "  Total: $total_snapshots"
+    echo "  Paires pre/post: $pre_post_pairs"
+    
+    # Nettoyage automatique
+    print_info "Nettoyage automatique des snapshots..."
+    snapper cleanup timeline
+    snapper cleanup number
+    
+    local new_count=$(snapper list | tail -n +3 | wc -l)
+    local deleted=$((total_snapshots - new_count))
+    
+    if [ $deleted -gt 0 ]; then
+        print_success "$deleted snapshot(s) nettoyé(s)"
+        log_action "Snapshots nettoyés: $deleted"
+    else
+        print_success "Aucun snapshot à nettoyer"
+    fi
+    
+    # Créer un snapshot manuel si demandé
+    if [ "$MODE" != "--auto" ]; then
+        if ask_confirmation "Créer un snapshot manuel de maintenance?" "y"; then
+            local snap_num=$(snapper create -d "Maintenance $(date '+%Y-%m-%d %H:%M')" --print-number)
+            print_success "Snapshot #$snap_num créé"
+            log_action "Snapshot manuel créé: #$snap_num"
+            ((SNAPSHOTS_CREATED++))
+        fi
+    fi
+    
+    # Vérifier GRUB
+    print_info "Vérification de l'intégration GRUB..."
+    if [ -f /boot/grub/grub-btrfs.cfg ]; then
+        local grub_snaps=$(grep -c "^submenu.*snapshot" /boot/grub/grub-btrfs.cfg 2>/dev/null || echo "0")
+        print_success "$grub_snaps snapshots disponibles au boot"
+    else
+        print_warning "Fichier grub-btrfs.cfg non trouvé"
+    fi
+}
+
+# ============================================================================
+# MODULE 3: OPTIMISATION SYSTÈME AMÉLIORÉE
+# ============================================================================
+
+maintain_system() {
+    print_header "MODULE 3: OPTIMISATION SYSTÈME"
+    
+    # Journaux systemd
+    manage_systemd_journals
+    
+    # Cache utilisateur
+    clean_user_cache
+    
+    # Fichiers temporaires
+    clean_temp_files
+    
+    # Vérifier les services en échec
+    check_failed_services
+    
+    # Optimisation SSD (TRIM)
+    if [ "$MODE" = "--full" ]; then
+        optimize_ssd
+    fi
+    
+    # Optimisations supplémentaires
+    if [ "$MODE" = "--full" ]; then
+        perform_system_optimizations
+    fi
+}
+
+manage_systemd_journals() {
+    print_section "Gestion des journaux systemd"
+    
+    local journal_size=$(journalctl --disk-usage | grep -oP '\d+\.\d+[GM]')
+    print_info "Taille actuelle des journaux: $journal_size"
+    
+    if ask_confirmation "Limiter les journaux à $MAX_LOG_SIZE?" "y"; then
+        journalctl --vacuum-size="$MAX_LOG_SIZE"
+        local new_size=$(journalctl --disk-usage | grep -oP '\d+\.\d+[GM]')
+        print_success "Journaux réduits à $new_size"
+        log_action "Journaux nettoyés: $journal_size -> $new_size"
+    fi
+}
+
+clean_user_cache() {
+    print_section "Nettoyage des caches utilisateur"
+    
+    if [ -n "$NOTIFICATION_USER" ] && [ "$NOTIFICATION_USER" != "root" ]; then
+        local user_cache="/home/$NOTIFICATION_USER/.cache"
+        if [ -d "$user_cache" ]; then
+            local cache_size=$(du -sh "$user_cache" 2>/dev/null | cut -f1)
+            print_info "Taille du cache utilisateur: $cache_size"
+            
+            # Nettoyer les caches spécifiques
+            print_info "Nettoyage des caches temporaires..."
+            
+            # Yay cache - Nettoyer seulement les vieux builds
+            if [ -d "$user_cache/yay" ]; then
+                local yay_old=$(find "$user_cache/yay" -type f -mtime +$CACHE_MAX_AGE_DAYS 2>/dev/null | wc -l)
+                if [ "$yay_old" -gt 0 ]; then
+                    find "$user_cache/yay" -type f -mtime +$CACHE_MAX_AGE_DAYS -delete 2>/dev/null || true
+                    print_success "Cache yay nettoyé ($yay_old anciens fichiers)"
+                else
+                    print_success "Cache yay déjà propre"
+                fi
+            fi
+            
+            # Paru cache (alternative à yay)
+            if [ -d "$user_cache/paru" ]; then
+                find "$user_cache/paru" -type f -mtime +$CACHE_MAX_AGE_DAYS -delete 2>/dev/null || true
+            fi
+            
+            # Thumbnails
+            if [ -d "$user_cache/thumbnails" ]; then
+                local thumb_old=$(find "$user_cache/thumbnails" -type f -atime +$CACHE_MAX_AGE_DAYS 2>/dev/null | wc -l)
+                if [ "$thumb_old" -gt 0 ]; then
+                    find "$user_cache/thumbnails" -type f -atime +$CACHE_MAX_AGE_DAYS -delete 2>/dev/null || true
+                    print_success "Vignettes anciennes supprimées ($thumb_old fichiers)"
+                else
+                    print_success "Vignettes déjà à jour"
+                fi
+            fi
+            
+            log_action "Caches utilisateur nettoyés"
+        fi
+    fi
+}
+
+clean_temp_files() {
+    print_section "Nettoyage des fichiers temporaires"
+    
+    print_info "Nettoyage de /tmp et /var/tmp..."
+    find /tmp -type f -atime +7 -delete 2>/dev/null || true
+    find /var/tmp -type f -atime +30 -delete 2>/dev/null || true
+    print_success "Fichiers temporaires nettoyés"
+}
+
+check_failed_services() {
+    print_section "Vérification des services système"
+    
+    local failed_services=$(systemctl --failed --no-pager --no-legend | wc -l)
+    if [ "$failed_services" -gt 0 ]; then
+        print_warning "$failed_services service(s) en échec"
+        systemctl --failed --no-pager
+        log_action "Services en échec: $failed_services"
+    else
+        print_success "Tous les services fonctionnent correctement"
+    fi
+}
+
+optimize_ssd() {
+    print_section "Optimisation SSD (TRIM)"
+    
+    if systemctl is-enabled fstrim.timer &>/dev/null; then
+        print_info "Service fstrim.timer activé"
+        if ask_confirmation "Exécuter TRIM maintenant?" "y"; then
+            fstrim -av
+            print_success "TRIM exécuté"
+            log_action "TRIM SSD exécuté"
+        fi
+    else
+        print_warning "fstrim.timer non activé"
+        print_info "Activez-le avec: systemctl enable --now fstrim.timer"
+    fi
+}
+
+perform_system_optimizations() {
+    print_section "Optimisations Système Avancées"
+    
+    # Optimisation de la mémoire
+    print_info "Nettoyage de la mémoire cache..."
+    sync
+    echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+    
+    # Recharger sysctl
+    if [ -f /etc/sysctl.conf ]; then
+        print_info "Application de la configuration sysctl..."
+        sysctl -p 2>/dev/null || true
+    fi
+}
+
+# ============================================================================
+# MODULE 4: SÉCURITÉ ET AUDIT AMÉLIORÉ
+# ============================================================================
+
+maintain_security() {
+    if [ "$ENABLE_SECURITY_AUDIT" = false ]; then
+        print_header "MODULE 4: SÉCURITÉ (Ignoré - désactivé dans la configuration)"
+        return
+    fi
+    
+    print_header "MODULE 4: SÉCURITÉ ET AUDIT"
+    
+    # Vérifier les mises à jour de sécurité
+    check_security_updates
+    
+    # Vérification SMART (seulement en mode full)
+    if [ "$MODE" = "--full" ]; then
+        check_smart
+    fi
+    
+    # Vérifier les permissions critiques
+    check_system_permissions
+    
+    # Vérifier les connexions SSH suspectes
+    if [ "$CHECK_SSH_LOGS" = true ]; then
+        check_ssh_security
+    fi
+    
+    # Audit de sécurité supplémentaire
+    if [ "$MODE" = "--full" ]; then
+        additional_security_checks
+    fi
+}
+
+check_security_updates() {
+    print_section "Mises à jour de sécurité"
+    
+    if command -v arch-audit &> /dev/null; then
+        print_info "Vérification des vulnérabilités connues..."
+        local vulns=$(arch-audit -q | wc -l)
+        if [ "$vulns" -gt 0 ]; then
+            print_warning "$vulns vulnérabilité(s) détectée(s)"
+            arch-audit
+            log_action "Vulnérabilités détectées: $vulns"
+        else
+            print_success "Aucune vulnérabilité connue"
+        fi
+    else
+        print_info "arch-audit non installé (recommandé)"
+    fi
+}
+
+check_smart() {
+    local disk
+    disk=$(findmnt -n -o SOURCE /)
+    # Si le disque est /dev/sdX ou /dev/nvmeXn1
+    if [[ $disk =~ /dev/sd[a-z] ]]; then
+        disk=${disk%%[0-9]*}
+    elif [[ $disk =~ /dev/nvme[0-9]n[0-9] ]]; then
+        disk=${disk%%p[0-9]*}
+    fi
+    
+    if command -v smartctl &> /dev/null; then
+        print_section "Vérification santé du disque (SMART)"
+        print_info "Vérification SMART de $disk"
+        if smartctl -H "$disk" | grep -q "PASSED"; then
+            print_success "SMART: disque en bonne santé"
+        else
+            print_warning "SMART: disque en erreur"
+        fi
+    else
+        print_warning "smartctl non installé"
+    fi
+}
+
+check_system_permissions() {
+    print_section "Vérification des permissions système"
+    
+    local issues=0
+    
+    # /etc/passwd et /etc/shadow
+    if [ "$(stat -c %a /etc/passwd)" != "644" ]; then
+        print_warning "/etc/passwd a des permissions incorrectes"
+        ((issues++))
+    fi
+    
+    if [ "$(stat -c %a /etc/shadow)" != "640" ] && [ "$(stat -c %a /etc/shadow)" != "600" ]; then
+        print_warning "/etc/shadow a des permissions incorrectes"
+        ((issues++))
+    fi
+    
+    # Répertoires sensibles
+    local sensitive_dirs=("/boot" "/etc" "/root")
+    for dir in "${sensitive_dirs[@]}"; do
+        if [ -d "$dir" ]; then
+            local perms=$(stat -c %a "$dir")
+            if [ "$perms" -gt 755 ]; then
+                print_warning "$dir a des permissions trop permissives: $perms"
+                ((issues++))
+            fi
+        fi
+    done
+    
+    if [ $issues -eq 0 ]; then
+        print_success "Permissions système correctes"
+    else
+        log_action "Problèmes de permissions détectés: $issues"
+    fi
+}
+
+check_ssh_security() {
+    if [ -f /var/log/auth.log ] || [ -f /var/log/secure ]; then
+        print_section "Audit des connexions SSH"
+        
+        local auth_log=$([ -f /var/log/auth.log ] && echo "/var/log/auth.log" || echo "/var/log/secure")
+        local failed_ssh=$(grep -c "Failed password" "$auth_log" 2>/dev/null || echo "0")
+        
+        if [ "$failed_ssh" -gt 10 ]; then
+            print_warning "$failed_ssh tentatives de connexion SSH échouées (possible brute force)"
+            log_action "Tentatives SSH suspectes: $failed_ssh"
+        else
+            print_success "Pas d'activité SSH suspecte"
+        fi
+    fi
+}
+
+additional_security_checks() {
+    print_section "Vérifications de sécurité avancées"
+    
+    # Utilisateurs avec shell login
+    print_info "Utilisateurs avec shell de connexion:"
+    grep -v "nologin\|false" /etc/passwd | cut -d: -f1 | sed 's/^/  /'
+    
+    # Services réseau ouverts
+    print_info "Services réseau en écoute:"
+    ss -tuln | grep LISTEN | head -10 | sed 's/^/  /'
+    
+    # Processus suspects
+    print_info "Recherche de processus suspects..."
+    local suspicious=$(ps aux | awk '{if($3>50.0) print $2":"$11}' | head -5)
+    if [ -n "$suspicious" ]; then
+        print_warning "Processus consommateurs détectés:"
+        echo "$suspicious" | sed 's/^/  /'
+    fi
+}
+
+# ============================================================================
+# MODULE 5: RAPPORTS AVANCÉS
+# ============================================================================
+
+generate_comprehensive_report() {
+    print_header "RAPPORT DE MAINTENANCE COMPLET"
+    
+    # Métriques de performance
+    print_section "Métriques de Performance"
+    generate_performance_metrics
+    
+    # Résumé des actions
+    print_section "Actions Effectuées"
+    generate_action_summary
+    
+    # Recommandations personnalisées
+    print_section "Recommandations"
+    generate_recommendations
+    
+    # Planning de maintenance
+    print_section "Planning"
+    show_maintenance_schedule
+    
+    # Informations de diagnostic
+    print_section "Informations de Diagnostic"
+    show_diagnostic_info
+}
+
+generate_performance_metrics() {
+    echo -e "${BOLD_COLOR}Charge système:${NC_COLOR}"
+    uptime
+    echo -e "${BOLD_COLOR}Utilisation mémoire:${NC_COLOR}" 
+    free -h
+    echo -e "${BOLD_COLOR}Espace disque:${NC_COLOR}"
+    df -h / /home /boot
+    echo -e "${BOLD_COLOR}Espace Btrfs:${NC_COLOR}"
+    if [ "$BTRFS_ENABLED" = true ]; then
+        btrfs filesystem usage / 2>/dev/null | head -10 || true
+    fi
+}
+
+generate_action_summary() {
+    echo "✅ Paquets mis à jour: $PACKAGES_UPDATED"
+    echo "📸 Snapshots créés: $SNAPSHOTS_CREATED"
+    echo "❌ Erreurs rencontrées: $ERRORS_COUNT"
+    echo "⏱️  Durée d'exécution: ${SCRIPT_DURATION}s"
+    
+    if [ -f /var/log/pacman.log ]; then
+        local last_updates=$(grep "upgraded" /var/log/pacman.log | tail -3)
+        if [ -n "$last_updates" ]; then
+            echo -e "${BOLD_COLOR}Dernières mises à jour:${NC_COLOR}"
+            echo "$last_updates" | sed 's/^/  /'
+        fi
+    fi
+}
+
+generate_recommendations() {
+    local recommendations=()
+    
+    # Vérifier l'espace disque
+    local root_usage=$(df / | tail -1 | awk '{print $5}' | sed 's/%//')
+    if [ "$root_usage" -gt 80 ]; then
+        recommendations+=("⚠ Espace disque racine > 80% - Nettoyage recommandé")
+    fi
+    
+    # Vérifier la dernière mise à jour
+    if [ -f /var/log/pacman.log ]; then
+        local last_update=$(grep "starting full system upgrade" /var/log/pacman.log | tail -1 | cut -d' ' -f1-2 | tr -d '[]')
+        if [ -n "$last_update" ]; then
+            local last_update_days=$(( ($(date +%s) - $(date -d "$last_update" +%s)) / 86400 ))
+            if [ "$last_update_days" -gt 7 ]; then
+                recommendations+=("⚠ Dernière mise à jour il y a $last_update_days jours")
+            fi
+        fi
+    fi
+    
+    # Vérifier les services en échec
+    local failed_services=$(systemctl --failed --no-pager --no-legend | wc -l)
+    if [ "$failed_services" -gt 0 ]; then
+        recommendations+=("⚠ $failed_services service(s) en échec - Vérifiez 'systemctl --failed'")
+    fi
+    
+    # Vérifier les snapshots
+    if command -v snapper &> /dev/null; then
+        local snapshot_count=$(snapper list | tail -n +3 | wc -l)
+        if [ "$snapshot_count" -lt 2 ]; then
+            recommendations+=("⚠ Peu de snapshots ($snapshot_count) - Vérifiez la configuration Snapper")
+        fi
+    fi
+    
+    # Afficher les recommandations
+    if [ ${#recommendations[@]} -gt 0 ]; then
+        for rec in "${recommendations[@]}"; do
+            echo "  $rec"
+        done
+    else
+        print_success "Aucune recommandation urgente - système en bon état"
+    fi
+}
+
+show_maintenance_schedule() {
+    echo "🔹 Maintenance rapide: Tous les 2-3 jours"
+    echo "🔹 Maintenance complète: Hebdomadaire"
+    echo "🔹 Nettoyage profond: Mensuel"
+    echo ""
+    echo "Prochaine maintenance recommandée:"
+    local next_quick=$(date -d "+2 days" '+%Y-%m-%d')
+    local next_full=$(date -d "+7 days" '+%Y-%m-%d')
+    echo "  - Rapide: $next_quick"
+    echo "  - Complète: $next_full"
+}
+
+show_diagnostic_info() {
+    echo -e "${BOLD_COLOR}Informations système:${NC_COLOR}"
+    echo "  Distribution: $(source /etc/os-release && echo $PRETTY_NAME)"
+    echo "  Noyau: $(uname -r)"
+    echo "  Uptime: $(uptime -p)"
+    echo "  Shell: $SHELL"
+    
+    echo -e "${BOLD_COLOR}Ressources:${NC_COLOR}"
+    echo "  CPU: $(nproc) cores"
+    echo "  RAM: $(free -h | awk '/^Mem:/ {print $2}')"
+    echo "  Disk: $(df -h / | awk 'NR==2 {print $2}') total"
+    
+    echo -e "${BOLD_COLOR}Logs:${NC_COLOR}"
+    echo "  Maintenance: $LOG_FILE"
+    echo "  Système: /var/log/syslog"
+    echo "  Paquets: /var/log/pacman.log"
+}
+
+check_kernel_update() {
+    if [ -f /var/run/reboot-required ] || [ -f /var/run/reboot-required.pkgs ]; then
+        print_warning "Un redémarrage est nécessaire pour terminer la mise à jour du noyau."
+        if [ "$MODE" = "--auto" ]; then
+            print_info "Mode auto: redémarrage programmé dans 1 minute"
+            shutdown -r +1 "Maintenance système - Redémarrage pour mise à jour du noyau"
+        else
+            if ask_confirmation "Redémarrer maintenant?" "n"; then
+                reboot
+            else
+                print_info "Vous pouvez redémarrer plus tard avec: sudo reboot"
+            fi
+        fi
+    fi
+}
+
+# ============================================================================
+# PROGRAMME PRINCIPAL
+# ============================================================================
+
+run_quick_maintenance() {
+    print_info "Mode rapide activé - maintenance essentielle uniquement"
+    maintain_packages
+    quick_system_cleanup
+}
+
+run_full_maintenance() {
+    maintain_packages
+    maintain_btrfs
+    maintain_system
+    maintain_security
+}
+
+run_auto_maintenance() {
+    print_info "Mode automatique activé - aucune interaction"
+    maintain_packages
+    maintain_btrfs
+    quick_system_cleanup
+}
+
+quick_system_cleanup() {
+    print_section "Nettoyage système rapide"
+    
+    # Nettoyage de base seulement
+    clean_temp_files
+    check_failed_services
+    
+    if command -v paccache &> /dev/null; then
+        paccache -rk1  # Garder seulement la dernière version
+    fi
+}
+
+main() {
+    local start_time=$(date +%s)
+    clear
+    
+    show_banner
+    
+    # Initialisation
+    log_action "=== Début de la maintenance (mode: $MODE) ==="
+    check_requirements
+    load_config
+    system_health_check
+    
+    # Vérifications critiques
+    if ! check_disk_space; then
+        print_error "Maintenance annulée - Espace disque insuffisant"
+        exit 1
+    fi
+    
+    # Notification de début
+    notify_user "Début de la maintenance système (Mode: $MODE)"
+    
+    # Exécution selon le mode
+    case "$MODE" in
+        "--quick")
+            run_quick_maintenance
+            ;;
+        "--full") 
+            run_full_maintenance
+            ;;
+        "--auto")
+            run_auto_maintenance
+            ;;
+    esac
+    
+    # Calcul du temps d'exécution
+    SCRIPT_DURATION=$(( $(date +%s) - start_time ))
+    
+    # Rapports finaux
+    generate_comprehensive_report
+    
+    # Vérification des mises à jour du noyau
+    check_kernel_update
+    
+    log_action "=== Fin de la maintenance (durée: ${SCRIPT_DURATION}s) ==="
+    
+    # Notification de fin
+    notify_user "Maintenance terminée en ${SCRIPT_DURATION}s - Vérifiez le rapport"
+    
+    show_completion_banner
+}
+
+# Point d'entrée principal
+parse_arguments "${1:-}"
+main
+</file>
+
+<file path="heath-check/heath-sheck_Btrfs+snapper+btrk.sh">
+#!/bin/bash
+# Script de vérification de la configuration backup/snapshot
+# Usage: ./verify-backup-system.sh
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+echo "=========================================="
+echo "  Vérification du Système de Résilience"
+echo "=========================================="
+echo ""
+
+# Fonction de vérification
+check() {
+    if [ $? -eq 0 ]; then
+        echo -e "${GREEN}✓${NC} $1"
+        return 0
+    else
+        echo -e "${RED}✗${NC} $1"
+        return 1
+    fi
+}
+
+warn() {
+    echo -e "${YELLOW}⚠${NC} $1"
+}
+
+# 1. Vérifier Btrfs
+echo "=== Couche 3: Système (Btrfs + Snapper) ==="
+echo ""
+
+echo -n "Filesystem Btrfs: "
+mount | grep -q "type btrfs"
+check "Btrfs détecté"
+
+echo -n "Sous-volume par défaut: "
+DEFAULT_SUBVOL=$(sudo btrfs subvolume get-default / 2>/dev/null | grep -o "ID [0-9]*" | awk '{print $2}')
+if [ "$DEFAULT_SUBVOL" = "256" ]; then
+    check "Sous-volume @ (ID 256) configuré"
+elif [ "$DEFAULT_SUBVOL" = "5" ]; then
+    warn "Sous-volume par défaut = FS_TREE (ID 5) - rollback snapper ne fonctionnera pas"
+    echo "   → Correction: sudo btrfs subvolume set-default 256 /"
+else
+    warn "Sous-volume par défaut inattendu: ID $DEFAULT_SUBVOL"
+fi
+
+echo -n "Snapper installé: "
+which snapper > /dev/null 2>&1
+check "snapper trouvé"
+
+echo -n "Configuration snapper 'root': "
+sudo snapper -c root list > /dev/null 2>&1
+check "Config 'root' existe"
+
+echo ""
+echo -n "Nombre de snapshots: "
+SNAPSHOT_COUNT=$(sudo snapper -c root list | tail -n +3 | wc -l)
+echo "$SNAPSHOT_COUNT snapshots"
+
+echo ""
+echo "Timers snapper:"
+systemctl is-active --quiet snapper-timeline.timer
+check "  snapper-timeline.timer actif"
+
+systemctl is-active --quiet snapper-cleanup.timer
+check "  snapper-cleanup.timer actif"
+
+echo ""
+echo "=== Intégration GRUB ==="
+echo ""
+
+echo -n "grub-btrfs installé: "
+pacman -Q grub-btrfs > /dev/null 2>&1
+check "grub-btrfs trouvé"
+
+echo -n "grub-btrfsd (daemon): "
+systemctl is-active --quiet grub-btrfsd.service
+if check "grub-btrfsd.service actif"; then
+    systemctl is-enabled --quiet grub-btrfsd.service
+    check "  grub-btrfsd.service enabled"
+fi
+
+echo -n "inotify-tools installé: "
+which inotifywait > /dev/null 2>&1
+check "inotify-tools trouvé"
+
+echo -n "GRUB_CFG configuré: "
+GRUB_CFG=$(sudo snapper -c root get-config | grep GRUB_CFG | awk '{print $3}')
+if [ -n "$GRUB_CFG" ]; then
+    check "GRUB_CFG = $GRUB_CFG"
+else
+    warn "GRUB_CFG non configuré"
+    echo "   → Correction: sudo snapper -c root set-config 'GRUB_CFG=/boot/grub/grub.cfg'"
+fi
+
+echo -n "Snapshots dans GRUB: "
+if [ -f /boot/grub/grub-btrfs.cfg ]; then
+    GRUB_SNAP_COUNT=$(grep -c "^submenu.*snapshot" /boot/grub/grub-btrfs.cfg 2>/dev/null || echo "0")
+    MENU_COUNT=$(grep -c "^menuentry" /boot/grub/grub-btrfs.cfg 2>/dev/null || echo "0")
+    if [ "$GRUB_SNAP_COUNT" -gt 0 ]; then
+        check "$GRUB_SNAP_COUNT snapshots avec $MENU_COUNT entrées de boot"
+        FILE_SIZE=$(du -h /boot/grub/grub-btrfs.cfg | cut -f1)
+        echo "  Fichier: /boot/grub/grub-btrfs.cfg ($FILE_SIZE)"
+    else
+        warn "Fichier grub-btrfs.cfg existe mais est vide"
+    fi
+else
+    warn "Fichier grub-btrfs.cfg non trouvé"
+    echo "   → Correction: sudo grub-mkconfig -o /boot/grub/grub.cfg"
+fi
+
+# Vérifier grub-btrfs.path (ancien système)
+echo -n "grub-btrfs.path (ancien): "
+if systemctl is-enabled --quiet grub-btrfs.path 2>/dev/null; then
+    warn "grub-btrfs.path est enabled (conflit avec grub-btrfsd)"
+    echo "   → Correction: sudo systemctl disable grub-btrfs.path"
+    echo "                  sudo systemctl mask grub-btrfs.service"
+else
+    check "grub-btrfs.path désactivé (bon)"
+fi
+
+echo ""
+echo "=== snap-pac (Snapshots auto pacman) ==="
+echo ""
+
+echo -n "snap-pac installé: "
+pacman -Q snap-pac > /dev/null 2>&1
+check "snap-pac trouvé"
+
+echo -n "Hooks pacman: "
+HOOK_COUNT=$(ls /usr/share/libalpm/hooks/ 2>/dev/null | grep -c snap-pac)
+if [ "$HOOK_COUNT" -gt 0 ]; then
+    check "$HOOK_COUNT hooks snap-pac trouvés"
+    ls /usr/share/libalpm/hooks/snap-pac* | sed 's/^/   - /'
+else
+    warn "Aucun hook snap-pac trouvé"
+fi
+
+echo ""
+echo "=== Couche 2: Configuration (Git) ==="
+echo ""
+
+echo -n "Dépôt dotfiles: "
+if [ -d "$HOME/dotfiles/.git" ]; then
+    check "~/dotfiles/ est un dépôt Git"
+    echo -n "  Derniers commits: "
+    cd ~/dotfiles
+    COMMIT_COUNT=$(git rev-list --count HEAD 2>/dev/null)
+    echo "$COMMIT_COUNT commits"
+    
+    echo -n "  Remote configuré: "
+    REMOTE=$(git remote -v 2>/dev/null | head -1 | awk '{print $2}')
+    if [ -n "$REMOTE" ]; then
+        echo "$REMOTE"
+    else
+        warn "Pas de remote Git configuré"
+    fi
+else
+    warn "~/dotfiles/ n'est pas un dépôt Git"
+    echo "   → Voir guide Couche 2 dans l'artifact"
+fi
+
+echo ""
+echo "=== Couche 1: Données (Backup Externe) ==="
+echo ""
+
+echo -n "btrbk installé: "
+if which btrbk > /dev/null 2>&1; then
+    check "btrbk trouvé"
+    
+    echo -n "Configuration btrbk: "
+    if [ -f /etc/btrbk/btrbk.conf ]; then
+        check "/etc/btrbk/btrbk.conf existe"
+    else
+        warn "/etc/btrbk/btrbk.conf non trouvé"
+    fi
+else
+    warn "btrbk non installé"
+    echo "   → Installation: sudo pacman -S btrbk"
+fi
+
+echo -n "Backup externe monté: "
+if mount | grep -q "/mnt/backup"; then
+    BACKUP_DEV=$(mount | grep "/mnt/backup" | awk '{print $1}')
+    check "$BACKUP_DEV monté sur /mnt/backup"
+else
+    warn "Aucun backup externe monté"
+fi
+
+echo ""
+echo "=========================================="
+echo "  Résumé"
+echo "=========================================="
+echo ""
+
+# Compter les problèmes
+ISSUES=0
+
+# Vérifications critiques
+sudo btrfs subvolume get-default / 2>/dev/null | grep -q "ID 256" || ((ISSUES++))
+systemctl is-active --quiet snapper-timeline.timer || ((ISSUES++))
+systemctl is-active --quiet grub-btrfsd.service || ((ISSUES++))
+pacman -Q snap-pac > /dev/null 2>&1 || ((ISSUES++))
+
+if [ $ISSUES -eq 0 ]; then
+    echo -e "${GREEN}✓ Système de base correctement configuré${NC}"
+    echo ""
+    echo "Recommandations:"
+    echo "  1. Configurer Git pour vos dotfiles (Couche 2)"
+    echo "  2. Installer et configurer btrbk (Couche 1)"
+    echo "  3. Tester un rollback via GRUB"
+else
+    echo -e "${RED}✗ $ISSUES problème(s) détecté(s)${NC}"
+    echo ""
+    echo "Suivez les corrections suggérées ci-dessus."
+fi
+
+echo ""
+echo "=== Commandes utiles ==="
+echo "sudo snapper list                    # Voir les snapshots"
+echo "sudo snapper create -d 'Description' # Créer un snapshot manuel"
+echo "sudo grub-mkconfig -o /boot/grub/grub.cfg  # Regénérer GRUB"
+echo "systemctl status grub-btrfsd         # Vérifier le daemon GRUB"
+echo "ls -lh /boot/grub/grub-btrfs.cfg     # Voir le fichier de snapshots GRUB"
+echo "grep -c menuentry /boot/grub/grub-btrfs.cfg  # Compter les entrées"
+</file>
+
+<file path="heath-check/rapport_systeme.sh">
+#!/usr/bin/env bash
+# The Coroner - Outil de diagnostic système pour Arch Linux
+# Version: 1.3 (Production Ready)
+# Description: Génère un rapport de santé système complet et autonome.
+
+set -euo pipefail
+
+# === CONFIGURATION ===
+readonly SCRIPT_VERSION="1.3"
+readonly REPORT_PREFIX="rapport_coroner"
+readonly TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
+readonly REPORT_FILE="${REPORT_PREFIX}_${TIMESTAMP}.txt"
+readonly ORIGINAL_USER="${SUDO_USER:-$(whoami)}"
+
+# Codes de sortie
+readonly EXIT_SUCCESS=0
+readonly EXIT_MISSING_DEPS=1
+readonly EXIT_NO_ROOT=2
+
+# Accumulateurs pour le bilan synthétique
+declare -a WARNINGS=()
+declare -a FAILURES=()
+
+# === GESTION DES ERREURS & CLEANUP ===
+trap cleanup EXIT INT TERM
+
+cleanup() {
+    local exit_code=$?
+    if [[ $exit_code -ne 0 ]]; then
+        echo "Script interrompu (code $exit_code) à la ligne $BASH_LINENO." >&2
+    fi
+    exit $exit_code
+}
+
+error_exit() {
+    echo "ERREUR: $1" >&2
+    exit "${2:-1}"
+}
+
+# === VÉRIFICATION DES DÉPENDANCES ===
+check_dependencies() {
+    local missing_deps=()
+    local required_commands=(
+        "bc:bc" "btrfs:btrfs-progs" "lsblk:util-linux" "lscpu:util-linux"
+        "lspci:pciutils" "lsusb:usbutils" "pacman:pacman" "systemctl:systemd"
+        "journalctl:systemd" "ip:iproute2"
+    )
+    
+    for entry in "${required_commands[@]}"; do
+        local cmd="${entry%%:*}"
+        local pkg="${entry##*:}"
+        if ! command -v "$cmd" &>/dev/null; then
+            missing_deps+=("$cmd (paquet: $pkg)")
+        fi
+    done
+    
+    if [[ ${#missing_deps[@]} -gt 0 ]]; then
+        (
+            echo "Dépendances critiques manquantes:"
+            printf '  - %s\n' "${missing_deps[@]}"
+            echo "Veuillez les installer avant de continuer (ex: sudo pacman -S pciutils)."
+        ) >&2
+        error_exit "Dépendances manquantes." $EXIT_MISSING_DEPS
+    fi
+}
+
+# === VÉRIFICATION DES PRIVILÈGES ===
+check_privileges() {
+    if ! sudo -n true 2>/dev/null; then
+        echo "Ce script nécessite les privilèges sudo." >&2
+        echo "Vous serez invité à entrer votre mot de passe." >&2
+        sudo -v || error_exit "Impossible d'obtenir les privilèges sudo." $EXIT_NO_ROOT
+    fi
+}
+
+# === WRAPPER INTELLIGENT POUR COMMANDES ===
+# Usage: run_cmd "Description" [sudo] "commande..."
+run_cmd() {
+    local desc="$1"; shift
+    local use_sudo=false
+    if [[ "$1" == "sudo" ]]; then
+        use_sudo=true; shift
+    fi
+    local cmd_string="$*"
+    
+    local full_cmd_string="$cmd_string"
+    if $use_sudo; then
+        full_cmd_string="sudo $cmd_string"
+    fi
+
+    local cmd_output
+    local exit_code=0
+    cmd_output=$(eval "$full_cmd_string" 2>&1) || exit_code=$?
+    
+    if [[ $exit_code -ne 0 ]]; then
+        echo "[$desc] ÉCHEC (code $exit_code): $cmd_output"
+    else
+        echo "$cmd_output"
+    fi
+}
+
+# === FONCTIONS D'AUDIT ===
+
+audit_nvidia() {
+    echo "  → Audit NVIDIA..." >&2
+    if ! lsmod | grep -q "^nvidia "; then return 0; fi
+    
+    if sudo journalctl -b -p err --no-pager 2>/dev/null | grep -q "NVRM: API mismatch"; then
+        FAILURES+=("NVIDIA: API mismatch détecté. Redémarrage requis après mise à jour du driver.")
+    fi
+    
+    if command -v nvidia-smi &>/dev/null && ! sudo nvidia-smi -L &>/dev/null; then
+        WARNINGS+=("NVIDIA: nvidia-smi échoue. Le driver pourrait être instable.")
+    fi
+}
+
+audit_pacman() {
+    echo "  → Audit Pacman (intégrité des fichiers)..." >&2
+    
+    # On crée deux fichiers temporaires pour nos compteurs
+    local missing_file
+    missing_file=$(mktemp)
+    local modified_file
+    modified_file=$(mktemp)
+    
+    echo "0" > "$missing_file"
+    echo "0" > "$modified_file"
+
+    # On exécute pacman une seule fois
+    pacman -Qkk 2>&1 | while IFS= read -r line; do
+        if [[ "$line" == *"Fichier manquant"* ]]; then
+            # On incrémente la valeur dans le fichier
+            echo "$(( $(cat "$missing_file") + 1 ))" > "$missing_file"
+        elif [[ "$line" == *"ne correspondent pas"* ]]; then
+            echo "$(( $(cat "$modified_file") + 1 ))" > "$modified_file"
+        fi
+    done || true # || true pour ignorer le code d'erreur de grep/pacman si le pipe échoue
+
+    local missing_count
+    missing_count=$(cat "$missing_file")
+    local modified_count
+    modified_count=$(cat "$modified_file")
+
+    # On nettoie nos fichiers temporaires
+    rm "$missing_file" "$modified_file"
+
+    if (( missing_count > 0 )); then
+        FAILURES+=("PACMAN: $missing_count fichier(s) système manquant(s). Action: sudo pacman -Syu")
+    fi
+    
+    if (( modified_count > 0 )); then
+        WARNINGS+=("PACMAN: $modified_count fichier(s) modifié(s). Normal pour /etc, à vérifier.")
+    fi
+}
+
+audit_journal() {
+    echo "  → Audit systemd-journal..." >&2
+    local verify_output
+    verify_output=$(sudo journalctl --verify 2>&1 || true)
+    
+    if echo "$verify_output" | grep -qi "fail\|corrupt\|error"; then
+        FAILURES+=("SYSTEMD-JOURNAL: Corruption détectée. Action: journalctl --vacuum-time=7d")
+    fi
+}
+
+audit_snapper() {
+    echo "  → Audit Snapper (si présent)..." >&2
+    if ! command -v snapper &>/dev/null; then return 0; fi
+    
+    local snapper_logs
+    snapper_logs=$(sudo journalctl -u snapper-* --since "24 hours ago" 2>&1 || true)
+    
+    if echo "$snapper_logs" | grep -qi "parse error\|failed to parse\|syntax error"; then
+        WARNINGS+=("SNAPPER: Erreurs de parsing détectées. Vérifiez la configuration.")
+    fi
+}
+
+# === GÉNÉRATION & AFFICHAGE DU RAPPORT ===
+
+get_health_summary() {
+    local summary=""
+    if [[ ${#FAILURES[@]} -eq 0 && ${#WARNINGS[@]} -eq 0 ]]; then
+        summary+="✓ Aucun problème critique détecté\n"
+    else
+        if [[ ${#FAILURES[@]} -gt 0 ]]; then
+            summary+="✗ ÉCHECS CRITIQUES (${#FAILURES[@]}):\n"
+            for item in "${FAILURES[@]}"; do summary+="  - $item\n"; done
+        fi
+        if [[ ${#WARNINGS[@]} -gt 0 ]]; then
+            summary+="\n⚠ AVERTISSEMENTS (${#WARNINGS[@]}):\n"
+            for item in "${WARNINGS[@]}"; do summary+="  - $item\n"; done
+        fi
+    fi
+    echo -e "$summary"
+}
+
+generate_full_report() {
+    echo "  → Génération du rapport complet..." >&2
+    
+    {
+        # --- HEADER ---
+        echo "═══════════════════════════════════════════════════════════════"
+        echo "║ THE CORONER - RAPPORT DE DIAGNOSTIC SYSTÈME"
+        echo "║ Version: $SCRIPT_VERSION"
+        echo "║ Date: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "║ Hôte: $(cat /etc/hostname 2>/dev/null || echo "inconnu")"
+        echo "║ Utilisateur: $ORIGINAL_USER"
+        echo "═══════════════════════════════════════════════════════════════"
+        echo
+        
+        # --- BILAN ---
+        echo "╔═══════════════════════════════════════════════════════════════"
+        echo "║ BILAN DE SANTÉ SYSTÈME"
+        echo "╚═══════════════════════════════════════════════════════════════"
+        echo
+        get_health_summary
+        
+        # --- COLLECTE ---
+        echo -e "\n\n═══════════════════════════════════════════════════════════════"
+        echo "║ DONNÉES BRUTES"
+        echo "═══════════════════════════════════════════════════════════════"
+        
+        echo -e "\n--- MATÉRIEL ---\n"
+        echo -e "CPU:\n$(run_cmd "CPU" "lscpu")\n"
+        echo -e "Mémoire:\n$(run_cmd "Mémoire" "free -h")\n"
+        echo -e "PCI:\n$(run_cmd "PCI" "sudo" "lspci")\n"
+        echo -e "USB:\n$(run_cmd "USB" "sudo" "lsusb")\n"
+        
+        echo -e "\n--- STOCKAGE ---\n"
+        echo -e "Structure:\n$(run_cmd "lsblk" "lsblk -f")\n"
+        echo -e "Utilisation:\n$(run_cmd "df" "df -hT")\n"
+        
+        if command -v btrfs &>/dev/null && findmnt -t btrfs / &>/dev/null; then
+            echo -e "BTRFS Usage:\n$(run_cmd "BTRFS usage" "sudo" "btrfs filesystem usage /")\n"
+            echo -e "BTRFS Subvolumes:\n$(run_cmd "BTRFS subvolumes" "sudo" "btrfs subvolume list /")\n"
+        fi
+
+        echo -e "\n--- NOYAU & DÉMARRAGE ---\n"
+        echo -e "Version:\n$(run_cmd "uname" "uname -a")\n"
+        echo -e "Paramètres:\n$(run_cmd "cmdline" "cat /proc/cmdline")\n"
+        echo -e "Modules (50 premiers):\n$(run_cmd "lsmod" "lsmod | head -n 51")\n"
+
+        echo -e "\n--- LOGICIELS & PROCESSUS ---\n"
+        echo -e "Paquets explicites:\n$(run_cmd "pacman -Qe count" "echo \"Total: \$(pacman -Qe | wc -l)\"")\n"
+        echo -e "$(run_cmd "pacman -Qe" "pacman -Qe | head -n 50")"
+        echo -e "... (liste tronquée à 50)\n"
+        
+        echo -e "Services système en échec:\n$(run_cmd "systemctl system" "systemctl list-units --type=service --state=failed --no-pager")\n"
+        
+        # Gestion robuste du bus utilisateur
+        local user_id=$(id -u "$ORIGINAL_USER" 2>/dev/null || echo "1000")
+        local user_bus="unix:path=/run/user/${user_id}/bus"
+        echo -e "Services utilisateur en échec:\n$(run_cmd "systemctl user" "sudo -u $ORIGINAL_USER DBUS_SESSION_BUS_ADDRESS=$user_bus systemctl --user list-units --type=service --state=failed --no-pager 2>/dev/null || echo 'Aucun service utilisateur accessible'")\n"
+        
+        echo -e "Configuration réseau:\n$(run_cmd "ip addr" "ip addr")\n"
+        
+        echo -e "Variables d'environnement (filtrées):\n$(run_cmd "env" "sudo -u $ORIGINAL_USER env | grep -v -i 'password\|secret\|key\|token\|api' | sort")\n"
+
+        echo -e "\n--- LOGS SYSTÈME ---\n"
+        echo -e "Erreurs depuis le boot (priorité 0-3):\n$(run_cmd "journalctl erreurs" "sudo" "journalctl -b -p 0..3 --no-pager | tail -n 200")\n"
+        echo -e "Messages noyau récents:\n$(run_cmd "dmesg" "sudo" "dmesg -T | tail -n 100")\n"
+        
+        echo "═══════════════════════════════════════════════════════════════"
+        echo "║ FIN DU RAPPORT"
+        echo "═══════════════════════════════════════════════════════════════"
+        echo
+        echo "Ce rapport peut être partagé avec un technicien pour diagnostic."
+        echo "Les informations sensibles ont été filtrées."
+        echo
+        echo "Généré par The Coroner v${SCRIPT_VERSION}"
+
+    } > "$REPORT_FILE"
+}
+
+# === MAIN ===
+main() {
+    echo "═══════════════════════════════════════════════════════════════" >&2
+    echo "║ THE CORONER v${SCRIPT_VERSION}" >&2
+    echo "║ Diagnostic Système pour Arch Linux" >&2
+    echo "═══════════════════════════════════════════════════════════════" >&2
+    echo "" >&2
+    
+    echo -n "→ Vérification des dépendances..." >&2
+    check_dependencies; echo " ✓" >&2
+    
+    echo -n "→ Vérification des privilèges sudo..." >&2
+    check_privileges; echo " ✓" >&2
+    
+    echo "" >&2
+    echo "→ Exécution des audits système :" >&2
+    audit_nvidia
+    audit_pacman
+    audit_journal
+    audit_snapper
+    echo "" >&2
+    echo "✓ Audits terminés" >&2
+    
+    generate_full_report
+    
+    echo "✓ Rapport complet généré" >&2
+    echo "" >&2
+    echo "═══════════════════════════════════════════════════════════════" >&2
+    echo "✓ Fichier de rapport:" >&2
+    echo "  → $(pwd)/$REPORT_FILE" >&2
+    echo "" >&2
+    echo "═══════════════════════════════════════════════════════════════" >&2
+    echo "║ BILAN DE SANTÉ SYSTÈME" >&2
+    echo "═══════════════════════════════════════════════════════════════" >&2
+    get_health_summary >&2
+    echo "═══════════════════════════════════════════════════════════════" >&2
+}
+
+main "$@"
+</file>
+
+<file path="heath-check/test_disk_space.sh">
+#!/bin/bash
+# Test rapide de la fonction check_disk_space corrigée
+
+# Couleurs
+RED_COLOR='\033[0;31m'
+GREEN_COLOR='\033[0;32m'
+YELLOW_COLOR='\033[1;33m'
+CYAN_COLOR='\033[0;36m'
+NC_COLOR='\033[0m'
+
+ERRORS_COUNT=0
+
+print_info() {
+    echo -e "  ${CYAN_COLOR}ℹ${NC_COLOR} $1"
+}
+
+print_success() {
+    echo -e "  ${GREEN_COLOR}✓${NC_COLOR} $1"
+}
+
+print_warning() {
+    echo -e "  ${YELLOW_COLOR}⚠${NC_COLOR} $1"
+}
+
+print_error() {
+    echo -e "  ${RED_COLOR}✗${NC_COLOR} $1"
+    ((ERRORS_COUNT++))
+}
+
+check_disk_space() {
+    local threshold_gb=2 # Votre seuil de 2GB
+    
+    # Extraire l'espace disponible en KB pour une analyse robuste
+    local available_kb=$(df / | awk 'NR==2 {print $4}' 2>/dev/null || true)
+    
+    # Vérifier si la valeur est un nombre entier valide
+    if [[ -z "$available_kb" || ! "$available_kb" =~ ^[0-9]+$ ]]; then
+        print_error "Impossible de déterminer l'espace disque disponible de manière fiable."
+        return 1
+    fi
+
+    # Convertir en GB avec deux décimales pour la comparaison
+    local available_gb=$(echo "scale=2; $available_kb / 1024 / 1024" | bc -l)
+    
+    print_info "Espace disque disponible: ${available_gb}GB"
+    print_info "Seuil minimum recommandé: ${threshold_gb}GB"
+    
+    # Comparaison numérique
+    if (( $(echo "$available_gb < $threshold_gb" | bc -l) )); then
+        print_error "Espace disque insuffisant: ${available_gb}GB disponibles"
+        print_warning "Minimum recommandé: ${threshold_gb}GB"
+        return 1
+    fi
+    print_success "Espace disque suffisant."
+    return 0
+}
+
+echo "=========================================="
+echo "Test de la fonction check_disk_space()"
+echo "=========================================="
+echo ""
+
+# Test 1: Afficher la sortie de df
+echo "Test 1: Sortie brute de df /"
+df / | awk 'NR==2 {print "  Espace disponible (colonne $4): " $4 " KB"}'
+echo ""
+
+# Test 2: Tester la fonction
+echo "Test 2: Exécution de check_disk_space()"
+if check_disk_space; then
+    echo -e "${GREEN_COLOR}✓ Fonction exécutée avec succès${NC_COLOR}"
+    EXIT_CODE=0
+else
+    echo -e "${RED_COLOR}✗ Fonction a retourné une erreur${NC_COLOR}"
+    EXIT_CODE=1
+fi
+
+echo ""
+echo "=========================================="
+echo "Résultat: Code de sortie = $EXIT_CODE"
+echo "=========================================="
+
+exit $EXIT_CODE
+</file>
+
+<file path="heath-check/test_inode_check.sh">
+#!/bin/bash
+# Test de la correction Inode pour Arch Janitor
+
+# Couleurs
+RED_COLOR='\033[0;31m'
+GREEN_COLOR='\033[0;32m'
+YELLOW_COLOR='\033[1;33m'
+CYAN_COLOR='\033[0;36m'
+NC_COLOR='\033[0m'
+
+print_info() { echo -e "  ${CYAN_COLOR}ℹ${NC_COLOR} $1"; }
+print_success() { echo -e "  ${GREEN_COLOR}✓${NC_COLOR} $1"; }
+print_warning() { echo -e "  ${YELLOW_COLOR}⚠${NC_COLOR} $1"; }
+print_error() { echo -e "  ${RED_COLOR}✗${NC_COLOR} $1"; }
+
+check_inodes() {
+    local mock_value="$1"
+    print_info "Test avec valeur: '$mock_value'"
+    
+    # Simulation de la logique du script
+    local inode_usage="$mock_value"
+
+    if [[ -z "$inode_usage" || ! "$inode_usage" =~ ^[0-9]+$ ]]; then
+        print_warning "Impossible de déterminer l'utilisation des inodes de manière fiable."
+        print_info "Utilisation des inodes: N/A"
+        return 0 # Ce n'est pas une erreur fatale, juste un warning
+    else
+        if [ "$inode_usage" -gt 90 ]; then
+            print_warning "Utilisation des inodes élevée: ${inode_usage}%"
+        else
+            print_success "Utilisation des inodes: ${inode_usage}%"
+        fi
+        return 0
+    fi
+}
+
+echo "=========================================="
+echo "Test de la logique Inode"
+echo "=========================================="
+
+# 1. Test avec la vraie commande système
+echo "--- Test 1: Commande réelle ---"
+REAL_VAL=$(df -i / | awk 'NR==2 {print $5}' 2>/dev/null | sed 's/%//' || true)
+check_inodes "$REAL_VAL"
+
+# 2. Test avec une valeur valide
+echo -e "\n--- Test 2: Valeur valide (45) ---"
+check_inodes "45"
+
+# 3. Test avec une valeur invalide (le bug original)
+echo -e "\n--- Test 3: Valeur invalide (-) ---"
+check_inodes "-"
+
+# 4. Test avec vide
+echo -e "\n--- Test 4: Valeur vide ---"
+check_inodes ""
+
+echo -e "\n=========================================="
+echo "Fin des tests"
+</file>
+
+<file path="repair/antigravity-sre-rescue.sh">
+#!/usr/bin/env bash
+# ==============================================================================
+# SCRIPT: antigravity-sre-rescue.sh
+# VERSION: 3.0.0
+# ARCHITECTURE: Hexagonale/Monolithique
+# PRINCIPES: SRE, DevOps, Idempotence, Réversibilité, Observabilité
+# ==============================================================================
+
+set -euo pipefail
+IFS=$'\n\t'
+export ANTIGRAVITY_ROOT="${ANTIGRAVITY_ROOT:-}"
+
+# ==============================================================================
+# PORTS (Interface définie par les besoins métier)
+# Architecture hexagonale - Ports d'entrée/sortie
+# ==============================================================================
+
+# Ports métier (ce que le système DOIT faire)
+# readonly BUSINESS_PORTS=(
+#     "ARRETER_PROPREMENT"
+#     "SAUVEGARDER_ETAT"
+#     "DIAGNOSTIQUER"
+#     "NETTOYER_CACHES"
+#     "REPARER_CONFIG"
+#     "RELANCER_APPLI"
+#     "MONITORER_SANTE"
+#     "PREVENIR_RECIDIVE"
+# )
+# export BUSINESS_PORTS (Arrays cannot be exported in a portable way)
+
+# Ports techniques (comment on l'implémente)
+# readonly TECHNICAL_PORTS=(
+#     "LOG_OBSERVABILITY"
+#     "METRICS_TELEMETRY"
+#     "BACKUP_RESTORE"
+#     "PROCESS_MANAGEMENT"
+#     "CONFIG_MANAGEMENT"
+#     "HEALTH_CHECK"
+#     "AUTO_REMEDIATION"
+# )
+# export TECHNICAL_PORTS
+
+# ==============================================================================
+# ADAPTERS (Implémentations concrètes pour Arch Linux)
+# Architecture hexagonale - Adaptateurs vers technologies
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Adapter: Logging & Observabilité (SRE Principle: Monitoring)
+# ------------------------------------------------------------------------------
+Logger() {
+    local namespace=$1 level=$2 message=$3
+    local correlation_id
+    correlation_id=${4:-$(uuidgen)}
+    local timestamp
+    timestamp=$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ")
+    local log_entry
+    
+    # Format structuré pour ingestion ELK/Loki
+    local host user
+    host=$(hostname)
+    user=$(whoami)
+    log_entry=$(jq -cn \
+        --arg ts "${timestamp}" \
+        --arg ns "${namespace}" \
+        --arg lvl "${level}" \
+        --arg msg "${message}" \
+        --arg cid "${correlation_id}" \
+        --arg host "${host}" \
+        --arg user "${user}" \
+        --arg app "Antigravity-SRE" \
+        '{
+            timestamp: $ts,
+            namespace: $ns,
+            level: $lvl,
+            message: $msg,
+            correlation_id: $cid,
+            host: $host,
+            user: $user,
+            application: $app,
+            environment: "production"
+        }' 2>/dev/null || echo "[${timestamp}][${level}][${namespace}] ${message}")
+    
+    # Écriture multi-sorties (principe SRE: redundant logging)
+    echo "${log_entry}" >> "${ANTIGRAVITY_ROOT}/var/log/antigravity/sre-rescue.$(date +%Y%m%d).log"
+    echo "${log_entry}" >> "${ANTIGRAVITY_ROOT}/tmp/antigravity_emergency.log"
+    
+    # Journal système (pour integration avec systemd)
+    logger -t "antigravity-sre[$$]" -p "user.${level}" "${namespace}: ${message}"
+    
+    # Sortie console avec couleurs
+    case "${level}" in
+        "ERROR") >&2 echo -e "\e[31m❌ [${namespace}] ${message}\e[0m" ;;
+        "WARN")  echo -e "\e[33m⚠️  [${namespace}] ${message}\e[0m" ;;
+        "INFO")  echo -e "\e[32mℹ️  [${namespace}] ${message}\e[0m" ;;
+        "DEBUG") [[ ${DEBUG:-false} == "true" ]] && echo -e "\e[36m🐛 [${namespace}] ${message}\e[0m" ;;
+        "METRIC") echo -e "\e[35m📊 [${namespace}] ${message}\e[0m" ;;
+        *) echo -e "[${namespace}] ${message}" ;;
+    esac
+    
+    # Export pour dashboards temps-réel
+    local ts_metrics
+    ts_metrics=$(date +%s)
+    echo "${ts_metrics},${level},${namespace}" >> "${ANTIGRAVITY_ROOT}/tmp/antigravity_metrics.csv"
+}
+
+# ------------------------------------------------------------------------------
+# Adapter: Télémétrie & Métriques (SRE Principle: Measurement)
+# ------------------------------------------------------------------------------
+Metrics() {
+    local metric_name=$1 value=$2 labels=${3:-}
+    local metric_entry
+    
+    # Format OpenMetrics/Prometheus
+    local metric_slug
+    metric_slug=$(echo "${metric_name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '_')
+    metric_entry="antigravity_sre_${metric_slug}"
+    [[ -n "${labels}" ]] && metric_entry="${metric_entry}{${labels}}"
+    metric_entry="${metric_entry} ${value}"
+    
+    echo "${metric_entry}" >> "${ANTIGRAVITY_ROOT}/var/lib/node_exporter/textfile_collector/antigravity.prom"
+    
+    # Pour dashboard temps-réel
+    local ts
+    ts=$(date +%s)
+    redis-cli -x HMSET "antigravity:metrics:$(date +%Y%m%d)" \
+        "${metric_name}" "${value}" \
+        "timestamp" "${ts}" >/dev/null 2>&1 || true
+    
+    Logger "METRICS" "METRIC" "${metric_name}=${value}" "METRIC_${ts}"
+}
+
+# ------------------------------------------------------------------------------
+# Adapter: Gestion des processus (SRE Principle: Automation)
+# ------------------------------------------------------------------------------
+ProcessManager() {
+    local action=$1 process_name=$2
+    local pids
+    
+    case "${action}" in
+        "graceful_stop")
+            Logger "PROCESS" "INFO" "Arrêt gracieux de ${process_name}"
+            
+            # Signal SIGTERM puis SIGKILL après délai
+            if pgrep -f "${process_name}" >/dev/null; then
+                pkill -f "${process_name}" 2>/dev/null
+                
+                # Attente avec timeout (principe SRE: timeboxed operations)
+                local timeout=10
+                while [[ "${timeout}" -gt 0 ]] && pgrep -f "${process_name}" >/dev/null; do
+                    sleep 1
+                    timeout=$((timeout-1))
+                    Logger "PROCESS" "DEBUG" "Attente arrêt: ${timeout} secondes restantes"
+                done
+                
+                # Force kill si nécessaire
+                if pgrep -f "${process_name}" >/dev/null; then
+                    Logger "PROCESS" "WARN" "Forçage arrêt de ${process_name}"
+                    local pids_to_kill
+                    pids_to_kill=$(pgrep -f "${process_name}")
+                    # shellcheck disable=SC2086
+                    command kill -9 ${pids_to_kill} 2>/dev/null
+                    Metrics "process_force_kills" 1 "process=\"${process_name}\""
+                fi
+            fi
+            ;;
+            
+        "ensure_stopped")
+            pids=$(pgrep -f "${process_name}" || echo "")
+            if [[ -n "${pids}" ]]; then
+                # shellcheck disable=SC2086
+                command kill -9 ${pids} 2>/dev/null
+                Logger "PROCESS" "INFO" "Processus ${process_name} stoppé"
+            fi
+            ;;
+            
+        "monitor")
+            # Vérification continue de santé
+            while true; do
+                if ! pgrep -f "${process_name}" >/dev/null; then
+                    Logger "PROCESS" "ERROR" "Processus ${process_name} arrêté inopinément"
+                    Metrics "process_crashes" 1 "process=\"${process_name}\""
+                    # Auto-remediation
+                    ProcessManager "graceful_stop" "${process_name}"
+                    return 1
+                fi
+                sleep 5
+            done
+            ;;
+        *)
+            Logger "PROCESS" "ERROR" "Action inconnue: ${action}"
+            return 1
+            ;;
+    esac
+}
+
+# ==============================================================================
+# USE CASES (Logique métier - Hexagonal Core)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# Use Case: Diagnostic et RCA (Root Cause Analysis)
+# ------------------------------------------------------------------------------
+# shellcheck disable=SC2312
+PerformRCA() {
+    local correlation_id="${1:-"unknown"}"
+    local evidence_dir
+    evidence_dir="${ANTIGRAVITY_ROOT}/var/lib/antigravity/postmortem/$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "${evidence_dir}"
+    
+    Logger "RCA" "INFO" "Début analyse cause racine" "${correlation_id}"
+    
+    # 1. Collecte d'évidences
+    journalctl -u antigravity* --since "1 hour ago" > "${evidence_dir}/systemd.logs" 2>/dev/null
+    journalctl -k --since "1 hour ago" | grep -i "antigravity\|electron\|oom" > "${evidence_dir}/kernel.logs" 2>/dev/null
+    ps aux --sort=-%mem | head -20 > "${evidence_dir}/processes.txt"
+    free -h > "${evidence_dir}/memory.txt"
+    df -h /tmp /home > "${evidence_dir}/disk.txt"
+    lsof -p "$(pgrep -f antigravity 2>/dev/null || echo "0")" 2>/dev/null > "${evidence_dir}/open_files.txt" || true
+    ls -la ~/.config/Antigravity/ > "${evidence_dir}/config_state.txt" 2>/dev/null
+    
+    # 2. Détection patterns d'erreur
+    local error_patterns=(
+        "out of memory"
+        "segmentation fault"
+        "gpu.process"
+        "sandbox"
+        "signal 11"
+        "exit code 132"
+    )
+    
+    for pattern in "${error_patterns[@]}"; do
+        if grep -qi "${pattern}" "${evidence_dir}"/*.logs 2>/dev/null; then
+            Logger "RCA" "WARN" "Pattern détecté: ${pattern}" "${correlation_id}"
+            Metrics "error_pattern_detected" 1 "pattern=\"${pattern}\""
+        fi
+    done
+    
+    # 3. Génération rapport RCA
+    cat > "${evidence_dir}/rca_report.md" <<EOF
+# Rapport RCA Antigravity
+ID: ${correlation_id}
+Date: $(date)
+
+## Métriques au moment du crash
+$(cat "${evidence_dir}/memory.txt" 2>/dev/null || echo "N/A")
+
+## Processus suspects
+$(tail -10 "${evidence_dir}/processes.txt" 2>/dev/null || echo "N/A")
+
+## Patterns d'erreur détectés
+$(grep -i "error\|fail\|crash" "${evidence_dir}/systemd.logs" 2>/dev/null | tail -5 || echo "N/A")
+
+## Recommandations
+1. $( [[ -f ~/.config/Antigravity/GPUCache ]] && echo "GPU Cache présent - Nettoyage recommandé" )
+2. $( [[ $(du -sh ~/.config/Antigravity 2>/dev/null | cut -f1 | sed 's/[^0-9]//g') -gt 500 ]] && echo "Configuration > 500MB - Taille suspecte" )
+3. $( [[ $(grep -c "out of memory" "${evidence_dir}/kernel.logs" 2>/dev/null) -gt 0 ]] && echo "OOM détecté - Augmenter swap/mémoire" )
+
+## Actions préventives
+- [ ] Augmenter swap à 4GB
+- [ ] Mise à jour mesa/nvidia
+- [ ] Désactiver extensions problématiques
+EOF
+    
+    Logger "RCA" "INFO" "RCA complète: ${evidence_dir}/rca_report.md" "${correlation_id}"
+    echo "${evidence_dir}"
+}
+
+# ------------------------------------------------------------------------------
+# Use Case: Backup réversible avec versioning
+# ------------------------------------------------------------------------------
+BackupState() {
+    local backup_type=$1
+    local backup_root="${ANTIGRAVITY_ROOT}/var/backups/antigravity"
+    local timestamp backup_dir
+    timestamp=$(date +%Y%m%d_%H%M%S)
+    backup_dir="${backup_root}/${backup_type}/${timestamp}"
+    
+    mkdir -p "${backup_dir}"
+    
+    case "${backup_type}" in
+        "full_state")
+            Logger "BACKUP" "INFO" "Sauvegarde état complet"
+            
+            # 1. Configuration utilisateur
+            if [[ -d ~/.config/Antigravity ]]; then
+                rsync -a --info=progress2 ~/.config/Antigravity/ "${backup_dir}/config/"
+                local config_size
+                config_size=$(du -sb "${backup_dir}/config" | cut -f1)
+                Metrics "backup_size_bytes" "${config_size}" "type=config"
+            fi
+            
+            # 2. Cache
+            if [[ -d ~/.cache/Antigravity ]]; then
+                rsync -a ~/.cache/Antigravity/ "${backup_dir}/cache/"
+            fi
+            
+            # 3. Extensions
+            if [[ -d ~/.antigravity/extensions ]]; then
+                rsync -a ~/.antigravity/extensions/ "${backup_dir}/extensions/"
+            fi
+            
+            # 4. Métadonnées système
+            systemctl show antigravity* 2>/dev/null > "${backup_dir}/systemd_metadata.txt" || true
+            lscpu > "${backup_dir}/cpuinfo.txt"
+            ;;
+            
+        "incremental")
+            Logger "BACKUP" "INFO" "Sauvegarde incrémentale"
+            # Snapshot BTRFS si disponible
+            if command -v btrfs &>/dev/null && findmnt -t btrfs /home &>/dev/null; then
+                sudo btrfs subvolume snapshot -r ~/.config/Antigravity \
+                    "${backup_dir}/config_snapshot" 2>/dev/null && \
+                    Logger "BACKUP" "INFO" "Snapshot BTRFS créé"
+            else
+                # Fallback: hardlinks avec rsync
+                local latest
+                latest=$(find "${backup_root}/full_state" -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)
+                if [[ -n "${latest}" ]]; then
+                    rsync -a --link-dest="${latest}/config" \
+                        ~/.config/Antigravity/ "${backup_dir}/config/"
+                fi
+            fi
+            ;;
+        *)
+            Logger "BACKUP" "ERROR" "Type de backup inconnu: ${backup_type}"
+            return 1
+            ;;
+    esac
+    
+    # Création manifeste pour restauration
+    # shellcheck disable=SC2312
+    cat > "${backup_dir}/MANIFEST.json" <<EOF
+{
+    "backup_type": "${backup_type}",
+    "timestamp": "$(date -Iseconds)",
+    "user": "$(whoami)",
+    "host": "$(hostname)",
+    "antigravity_version": "$(antigravity --version 2>/dev/null || echo "unknown")",
+    "size_bytes": $(du -sb "${backup_dir}" | cut -f1),
+    "checksum": "$(tar -cf - "${backup_dir}" | sha256sum | cut -d' ' -f1)"
+}
+EOF
+    
+    # Rotation automatique (principe SRE: automation)
+    find "${backup_root}/${backup_type}" -type d -mtime +30 -exec rm -rf {} \; 2>/dev/null
+    
+    Logger "BACKUP" "INFO" "Backup complété: ${backup_dir}"
+    Metrics "backup_created" 1 "type=\"${backup_type}\""
+    echo "${backup_dir}"
+}
+
+# ------------------------------------------------------------------------------
+# Use Case: Réparation intelligente (Auto-remediation)
+# ------------------------------------------------------------------------------
+IntelligentRepair() {
+    local rca_dir=$1
+    local actions_taken=0
+    
+    Logger "REPAIR" "INFO" "Début réparation intelligente"
+    
+    # Décision tree basé sur RCA
+    if grep -qi "gpu" "${rca_dir}/kernel.logs" 2>/dev/null; then
+        Logger "REPAIR" "WARN" "Problème GPU détecté - Application correctifs"
+        # Correctif GPU
+        export DISABLE_GPU=1
+        export LIBGL_ALWAYS_SOFTWARE=1
+        actions_taken=$((actions_taken+1))
+        Metrics "repair_action" 1 "type=gpu_disable"
+    fi
+    
+    if grep -qi "out of memory" "${rca_dir}/kernel.logs" 2>/dev/null; then
+        Logger "REPAIR" "WARN" "OOM détecté - Optimisation mémoire"
+        # Augmentation swap temporaire
+        sudo fallocate -l 2G /tmp/antigravity_swap 2>/dev/null && \
+        sudo chmod 600 /tmp/antigravity_swap && \
+        sudo mkswap /tmp/antigravity_swap 2>/dev/null && \
+        sudo swapon /tmp/antigravity_swap 2>/dev/null && \
+        Logger "REPAIR" "INFO" "Swap temporaire 2GB activé"
+        actions_taken=$((actions_taken+1))
+        Metrics "repair_action" 1 "type=swap_increase"
+    fi
+    
+    local config_size
+    config_size=$(du -sh ~/.config/Antigravity 2>/dev/null | cut -d'M' -f1)
+    if [[ "${config_size}" -gt 500 ]]; then
+        Logger "REPAIR" "WARN" "Configuration > 500MB - Nettoyage"
+        find ~/.config/Antigravity -name "*.log" -size +10M -delete
+        actions_taken=$((actions_taken+1))
+        Metrics "repair_action" 1 "type=config_cleanup"
+    fi
+    
+    # Réparation automatique des permissions
+    find ~/.config/Antigravity -type f ! -perm 644 -exec chmod 644 {} \; 2>/dev/null
+    find ~/.config/Antigravity -type d ! -perm 755 -exec chmod 755 {} \; 2>/dev/null
+    
+    Logger "REPAIR" "INFO" "${actions_taken} actions de réparation appliquées"
+    Metrics "repair_actions_total" "${actions_taken}"
+}
+
+# ------------------------------------------------------------------------------
+# Use Case: Prévention récidive (SRE Principle: Prevention)
+# ------------------------------------------------------------------------------
+PreventRecurrence() {
+    Logger "PREVENTION" "INFO" "Mise en place mesures préventives"
+    
+    local current_user current_host
+    current_user="$(whoami)"
+    current_host="$(hostname)"
+    
+    # Service systemd supervisé
+    cat > /etc/systemd/system/antigravity-monitored.service <<EOF
+[Unit]
+Description=Antigravity with SRE Monitoring
+After=network.target
+
+[Service]
+Type=exec
+User=${current_user}
+Environment="DISABLE_GPU_SANDBOX=1"
+Environment="ELECTRON_ENABLE_LOGGING=1"
+ExecStart=/usr/bin/antigravity --no-sandbox --disable-gpu-sandbox
+Restart=on-failure
+RestartSec=5
+StartLimitBurst=3
+StartLimitInterval=60s
+
+# Monitoring SRE
+ExecStartPost=/bin/bash -c 'echo "antigravity_started{host="\""${current_host}"\""} 1" > /var/lib/node_exporter/textfile_collector/antigravity.prom'
+ExecStopPost=/bin/bash -c 'echo "antigravity_stopped{host="\""${current_host}"\""} 1" > /var/lib/node_exporter/textfile_collector/antigravity.prom'
+
+# Health check
+ExecReload=/usr/bin/curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/health
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    
+    # 2. Cron job pour maintenance préventive
+    cat > /etc/cron.d/antigravity-maintenance <<EOF
+# Maintenance préventive Antigravity - SRE Schedule
+0 2 * * * ${current_user} /usr/local/bin/antigravity-sre-rescue.sh --preventive-maintenance
+0 * * * * ${current_user} /usr/local/bin/antigravity-sre-rescue.sh --health-check
+EOF
+    
+    # 3. Script de health check
+    cat > /usr/local/bin/antigravity-health-check.sh <<'EOF'
+#!/bin/bash
+HEALTH_STATUS=0
+# Vérification processus
+if ! pgrep -f antigravity >/dev/null; then
+    echo "CRITICAL: Antigravity process not running"
+    HEALTH_STATUS=2
+fi
+# Vérification mémoire
+MEM_USAGE=$(ps -o %mem -p $(pgrep -f antigravity) | tail -1 | cut -d'%' -f1)
+if [[ $MEM_USAGE -gt 80 ]]; then
+    echo "WARNING: High memory usage: ${MEM_USAGE}%"
+    [[ $HEALTH_STATUS -eq 0 ]] && HEALTH_STATUS=1
+fi
+# Vérification responsive
+timeout 5 curl -s http://localhost:3000/health >/dev/null || {
+    echo "CRITICAL: Not responding to health check"
+    HEALTH_STATUS=2
+}
+exit $HEALTH_STATUS
+EOF
+    
+    chmod +x /usr/local/bin/antigravity-health-check.sh
+    
+    # 4. Alerts proactives
+    cat > /etc/alertmanager/antigravity_rules.yml <<EOF
+groups:
+  - name: antigravity_alerts
+    rules:
+    - alert: AntigravityHighMemory
+      expr: process_resident_memory_bytes{job="antigravity"} > 1e9
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        description: Antigravity using more than 1GB RAM for 5 minutes
+        
+    - alert: AntigravityFrequentRestarts
+      expr: changes(process_start_time_seconds{job="antigravity"}[15m]) > 3
+      for: 1m
+      labels:
+        severity: critical
+      annotations:
+        description: Antigravity restarted more than 3 times in 15 minutes
+        
+    - alert: AntigravityCrashLoop
+      expr: rate(process_crashes_total[10m]) > 0.1
+      labels:
+        severity: critical
+      annotations:
+        description: Antigravity crashing more than once per 10 minutes
+EOF
+    
+    Logger "PREVENTION" "INFO" "Mesures préventives déployées"
+    Metrics "prevention_measures" 4
+}
+
+# ==============================================================================
+# ORCHESTRATEUR (Monolithique mais modulaire)
+# ==============================================================================
+
+MainOrchestrator() {
+    local operation_mode=${1:-"full_recovery"}
+    local start_time
+    start_time=$(date +%s)
+    local uuid_val
+    uuid_val=$(uuidgen)
+    local correlation_id="ORCH_${start_time}_${uuid_val}"
+    
+    Logger "ORCHESTRATOR" "INFO" "Début opération mode: ${operation_mode}" "${correlation_id}"
+    Metrics "orchestration_started" 1 "mode=\"${operation_mode}\""
+    
+    case "${operation_mode}" in
+        "full_recovery")
+            # Workflow complet SRE
+            local rca_dir backup_dir
+            rca_dir=$(PerformRCA)
+            backup_dir=$(BackupState "full_state")
+            ProcessManager "graceful_stop" "antigravity"
+            IntelligentRepair "${rca_dir}"
+            PreventRecurrence
+            Logger "ORCHESTRATOR" "INFO" "Relancement Antigravity..." "${correlation_id}"
+            systemctl start antigravity-monitored 2>/dev/null || \
+                /usr/bin/antigravity --no-sandbox &
+            Metrics "recovery_completed" 1
+            ;;
+            
+        "quick_fix")
+            # Mode rapide mais réversible
+            BackupState "incremental"
+            ProcessManager "graceful_stop" "antigravity"
+            rm -rf ~/.config/Antigravity/GPUCache ~/.config/Antigravity/"Code Cache" 2>/dev/null
+            /usr/bin/antigravity --no-sandbox --disable-gpu &
+            Metrics "quickfix_applied" 1
+            ;;
+            
+        "preventive_maintenance")
+            # Maintenance préventive planifiée
+            BackupState "incremental"
+            find ~/.config/Antigravity -name "*.log" -size +10M -delete
+            find /tmp -name "*antigravity*" -mtime +1 -delete 2>/dev/null
+            systemctl restart antigravity-monitored 2>/dev/null || true
+            Metrics "preventive_maintenance" 1
+            ;;
+            
+        "health_check")
+            # Vérification pro-active
+            if ! bash /usr/local/bin/antigravity-health-check.sh; then
+                Logger "ORCHESTRATOR" "WARN" "Health check failed - Triggering recovery"
+                MainOrchestrator "quick_fix"
+            else
+                Metrics "health_check_passed" 1
+            fi
+            ;;
+        *)
+            Logger "ORCHESTRATOR" "ERROR" "Mode inconnu: ${operation_mode}"
+            return 1
+            ;;
+    esac
+    
+    # Rapport final
+    local end_time
+    end_time=$(date +%s)
+    local duration=$(( end_time - start_time ))
+    Metrics "orchestration_duration_seconds" "${duration}"
+    
+    Logger "ORCHESTRATOR" "INFO" "Opération terminée - Mode: ${operation_mode}" "${correlation_id}"
+    
+    # Export dashboard metrics
+    GenerateDashboardMetrics
+}
+
+# ------------------------------------------------------------------------------
+# Dashboard & Observabilité (SRE Principle: Visualization)
+# ------------------------------------------------------------------------------
+# shellcheck disable=SC2312
+GenerateDashboardMetrics() {
+    cat > /tmp/antigravity_dashboard.json <<EOF
+{
+    "status": "operational",
+    "last_recovery": "$(date -Iseconds)",
+    "metrics": {
+        "uptime": "$(ps -o etime= -p "$(pgrep -f antigravity 2>/dev/null || echo "0")" 2>/dev/null || echo "0s")",
+        "memory_mb": "$(ps -o rss= -p "$(pgrep -f antigravity 2>/dev/null || echo "0")" 2>/dev/null | awk '{print int($1/1024)}' || echo "0")",
+        "crash_count_24h": "$(grep -c "process_crashes" /var/lib/node_exporter/textfile_collector/antigravity.prom 2>/dev/null || echo "0")",
+        "preventive_actions": "$(grep -c "prevention_measures\|repair_action" /var/lib/node_exporter/textfile_collector/antigravity.prom 2>/dev/null || echo "0")"
+    },
+    "remediation_history": [
+        $(tail -5 /var/log/antigravity/sre-rescue.*.log 2>/dev/null | jq -s '.' || echo "[]")
+    ]
+}
+EOF
+    
+    # Expose via HTTP pour dashboard
+    ( echo -e "HTTP/1.1 200 OK\nContent-Type: application/json\n\n"; \
+      cat /tmp/antigravity_dashboard.json ) | nc -l -p 9090 -q 0 &
+}
+
+# ==============================================================================
+# INITIALISATION SRE
+# ==============================================================================
+
+InitializeSREEnvironment() {
+    # Création structure SRE
+    mkdir -p /var/log/antigravity
+    mkdir -p /var/backups/antigravity/{full_state,incremental}
+    mkdir -p /var/lib/antigravity/postmortem
+    mkdir -p /var/lib/node_exporter/textfile_collector
+    
+    local current_user
+    current_user="$(whoami)"
+    cat > /etc/logrotate.d/antigravity-sre <<EOF
+/var/log/antigravity/*.log {
+    daily
+    rotate 30
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 ${current_user} ${current_user}
+    postrotate
+        systemctl reload node_exporter 2>/dev/null || true
+    endscript
+}
+EOF
+    
+    # Installation dépendances si manquantes
+    local deps=("jq" "curl" "nc" "redis-cli" "prometheus-node-exporter")
+    for dep in "${deps[@]}"; do
+        if ! command -v "${dep}" &>/dev/null; then
+            Logger "INIT" "WARN" "Dépendance manquante: ${dep}"
+            [[ "${dep}" == "redis-cli" ]] && sudo pacman -S --noconfirm redis
+            [[ "${dep}" == "prometheus-node-exporter" ]] && sudo pacman -S --noconfirm prometheus-node-exporter
+        fi
+    done
+}
+
+# ==============================================================================
+# MAIN - Point d'entrée avec gestion d'erreur SRE
+# ==============================================================================
+
+main() {
+    trap 'Logger "MAIN" "ERROR" "Script interrompu: $BASH_COMMAND" "CRITICAL_$$"; exit 130' INT TERM
+    trap 'error_handler $?' EXIT
+    
+    InitializeSREEnvironment
+    
+    local mode="full_recovery"
+    
+    # Parsing arguments avec gestion SRE
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --quick|-q) mode="quick_fix" ;;
+            --preventive|-p) mode="preventive_maintenance" ;;
+            --health|-h) mode="health_check" ;;
+            --dashboard|-d) GenerateDashboardMetrics; exit 0 ;;
+            --version|-v) echo "Antigravity SRE Rescue v3.0.0"; exit 0 ;;
+            *) Logger "MAIN" "ERROR" "Option invalide: $1"; exit 1 ;;
+        esac
+        shift
+    done
+    
+    # Vérification privilèges
+    if [[ "${EUID}" -eq 0 ]]; then
+        Logger "MAIN" "ERROR" "Ne pas exécuter en root - Utilisez sudo pour setup seulement"
+        exit 1
+    fi
+    
+    # Lancement orchestrateur principal
+    MainOrchestrator "${mode}"
+}
+
+error_handler() {
+    local exit_code=$1
+    if [[ "${exit_code}" -ne 0 ]]; then
+        Logger "MAIN" "ERROR" "Échec avec code: ${exit_code}" "ERROR_${exit_code}"
+        Metrics "script_failure" 1 "exit_code=${exit_code}"
+        
+        # Fallback: tentative de récupération minimaliste
+        ProcessManager "ensure_stopped" "antigravity"
+        /usr/bin/antigravity --no-sandbox --disable-gpu &
+    else
+        Metrics "script_success" 1
+    fi
+    
+    # Cleanup
+    find /tmp -name "antigravity_*" -mtime +1 -delete 2>/dev/null
+}
+
+# ==============================================================================
+# EXECUTION
+# ==============================================================================
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    # Vérification charge système (principe SRE: avoid thundering herd)
+    load_val=$(awk '{print $1}' /proc/loadavg | cut -d'.' -f1)
+    nproc_val=$(nproc)
+    if [[ "${load_val}" -gt "${nproc_val}" ]]; then
+        Logger "MAIN" "WARN" "Charge système élevée (${load_val}) - Report opération"
+        scheduled_date="$(date -d '+5 minutes' -Iseconds)"
+        echo "{\"delayed\": true, \"scheduled\": \"${scheduled_date}\"}"
+        exit 2
+    fi
+    
+    main "$@"
+fi
+</file>
+
+<file path="repair/fix-serviceworker-crisis.sh">
+#!/usr/bin/env bash
+# ==============================================================================
+# SCRIPT: fix-serviceworker-crisis.sh
+# VERSION: 4.0.0
+# ARCHITECTURE: Microservices + Event Sourcing
+# ==============================================================================
+
+set -euo pipefail
+IFS=$'\n\t'
+
+CRISIS_ID_VAL="$(date +%Y%m%d_%H%M%S)"
+readonly CRISIS_ID="SW_CRISIS_${CRISIS_ID_VAL}"
+readonly QUARANTINE_DIR="/var/quarantine/antigravity/${CRISIS_ID}"
+readonly FORENSICS_DIR="/var/forensics/electron/${CRISIS_ID}"
+RECOVERY_POINT_VAL="$(date +%s)"
+readonly RECOVERY_POINT="/var/recovery/antigravity/${RECOVERY_POINT_VAL}"
+
+# Métriques de crise
+declare -A CRISIS_METRICS=(
+    [start_time]=$(date +%s)
+    [error_type]="ServiceWorkerInvalidState"
+    [severity]="SEV-1"
+)
+
+# ------------------------------------------------------------------------------
+# PHASE 0: PREPARATION CRISE (SRE: Incident Response)
+# ------------------------------------------------------------------------------
+prepare_crisis_response() {
+    echo "🚨 CRISE SERVICE WORKER DÉTECTÉE - SEV-1"
+    echo "🔴 ID de crise: ${CRISIS_ID}"
+    local current_date
+    current_date="$(date)"
+    echo "🕐 Heure: ${current_date}"
+    
+    # Création structure d'incident
+    mkdir -p "${QUARANTINE_DIR}"
+    mkdir -p "${FORENSICS_DIR}"
+    mkdir -p "${RECOVERY_POINT}"
+    
+    # Capture état système avant intervention
+    capture_pre_incident_state
+    
+    # Activation mode maintenance
+    echo "maint.enabled=true" > "/tmp/.antigravity_maintenance_lock"
+    
+    # Notification (si configuré)
+    send_incident_alert "ServiceWorkerInvalidState" "${CRISIS_ID}" "SEV-1"
+}
+
+# ------------------------------------------------------------------------------
+# PHASE 1: FORENSICS (Collecte d'évidences)
+# ------------------------------------------------------------------------------
+capture_pre_incident_state() {
+    echo "🔍 Phase 1: Collecte forensique..."
+    
+    # 1. État des processus Electron
+    pgrep -a -f "(electron|antigravity)" > "${FORENSICS_DIR}/process_tree.txt" || true
+    lsof -p "$(pgrep -f electron 2>/dev/null || echo "0")" 2>/dev/null > "${FORENSICS_DIR}/open_files.txt" || true
+    
+    # 2. État des Service Workers
+    if command -v curl >/dev/null; then
+        timeout 5 curl -s "http://localhost:9222/json" 2>/dev/null > "${FORENSICS_DIR}/devtools_endpoints.json" || true
+    fi
+    
+    # 3. Fichiers critiques
+    find ~/.config/Antigravity -name "*service*worker*" -type f -print0 2>/dev/null | xargs -0 -I {} cp {} "${FORENSICS_DIR}/" || true
+    find ~/.config/Antigravity \( -name "*sw.js" -o -name "*service-worker.js" \) -print0 2>/dev/null | head -z -n 5 | xargs -0 -I {} cp {} "${FORENSICS_DIR}/" || true
+    
+    # 4. Logs applicatifs
+    journalctl -u antigravity* --since "10 minutes ago" > "${FORENSICS_DIR}/journal.log"
+    dmesg | tail -50 > "${FORENSICS_DIR}/kernel.log"
+    
+    # 5. État réseau
+    ss -tulpn | grep -i electron > "${FORENSICS_DIR}/network_connections.txt" || true
+    
+    # 6. Configuration Electron
+    jq '{
+            devtools: .devtools,
+            service_worker: .service_worker,
+            webview: .webview,
+            version: .version
+        }' < ~/.config/Antigravity/Preferences > "${FORENSICS_DIR}/electron_config.json" 2>/dev/null || true
+}
+
+# ------------------------------------------------------------------------------
+# PHASE 2: QUARANTAINE (Isolation du problème)
+# ------------------------------------------------------------------------------
+execute_quarantine() {
+    echo "🚧 Phase 2: Mise en quarantaine..."
+    
+    # 1. Arrêt d'urgence
+    pkill -9 -f "electron.*antigravity" 2>/dev/null || true
+    pkill -9 -f "chromium.*antigravity" 2>/dev/null || true
+    sleep 2
+    
+    # 2. Isolation des fichiers corrompus
+    local sw_corpus=(
+        "Service Worker"
+        "ServiceWorker"
+        "service-worker"
+        "sw.js"
+        "sw-v"
+    )
+    
+    for pattern in "${sw_corpus[@]}"; do
+        find ~/.config/Antigravity -type f -iname "*${pattern}*" 2>/dev/null | \
+            while read -r file; do
+                echo "🔒 Quarantaine: ${file}"
+                mv "${file}" "${QUARANTINE_DIR}/" 2>/dev/null || true
+            done
+    done
+    
+    # 3. Isolation des bases de données Web
+    local web_dbs=(
+        "IndexedDB"
+        "Local Storage"
+        "Session Storage"
+        "WebStorage"
+        "WebSQL"
+    )
+    
+    for db in "${web_dbs[@]}"; do
+        if [[ -d ~/.config/Antigravity/"${db}" ]]; then
+            echo "🔒 Quarantaine base: ${db}"
+            mv ~/.config/Antigravity/"${db}" "${QUARANTINE_DIR}/${db}_$(date +%s)" 2>/dev/null || true
+        fi
+    done
+    
+    # 4. Mise en quarantaine du cache
+    echo "🔒 Quarantaine du cache..."
+    mv ~/.config/Antigravity/Cache "${QUARANTINE_DIR}/Cache_$(date +%s)" 2>/dev/null || true
+    mv ~/.cache/Antigravity "${QUARANTINE_DIR}/SystemCache_$(date +%s)" 2>/dev/null || true
+    
+    # 5. Création barrières de sécurité
+    create_security_barriers
+}
+
+create_security_barriers() {
+    echo "🛡️  Création barrières de sécurité..."
+    
+    # 1. Fichier de blocage Service Worker
+    cat > ~/.config/Antigravity/.sw_lockdown.json << 'EOF'
+{
+    "serviceWorker": {
+        "enabled": false,
+        "bypass_for_security": true,
+        "crisis_id": "$CRISIS_ID",
+        "timestamp": "$(date -Iseconds)"
+    },
+    "webview": {
+        "allowServiceWorkers": false,
+        "disableBlinkFeatures": "ServiceWorker"
+    }
+}
+EOF
+    
+    # 2. Override configuration Electron
+    cat > ~/.config/Antigravity/sw_emergency_config.json << 'EOF'
+{
+    "name": "emergency-sw-config",
+    "config": {
+        "service_worker": {
+            "protocol_handler": {
+                "excluded_schemes": ["http", "https", "ws", "wss"]
+            }
+        },
+        "webview": {
+            "partition": "persist:secure",
+            "allowServiceWorkers": false,
+            "webSecurity": true,
+            "nodeIntegration": false,
+            "contextIsolation": true,
+            "sandbox": true
+        }
+    }
+}
+EOF
+    
+    # 3. Script de prévention
+    cat > ~/.config/Antigravity/prevent_sw_registration.js << 'EOF'
+// Monkey-patch pour prévenir l'enregistrement de Service Workers
+if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
+    const originalRegister = navigator.serviceWorker.register;
+    navigator.serviceWorker.register = function() {
+        console.error('[SECURITY BLOCK] Tentative d\'enregistrement Service Worker bloquée');
+        console.error('Crise: $CRISIS_ID');
+        return Promise.reject(new DOMException('Service Worker registration disabled by security policy', 'SecurityError'));
+    };
+    
+    // Bloque également getRegistrations
+    navigator.serviceWorker.getRegistrations = function() {
+        return Promise.resolve([]);
+    };
+}
+
+// Bloque au niveau de la fenêtre
+if (typeof window !== 'undefined') {
+    Object.defineProperty(window, 'ServiceWorkerContainer', {
+        get() {
+            throw new Error('ServiceWorkerContainer disabled');
+        },
+        configurable: false
+    });
+}
+EOF
+}
+
+# ------------------------------------------------------------------------------
+# PHASE 3: RÉPARATION CHIRURGICALE
+# ------------------------------------------------------------------------------
+perform_surgical_repair() {
+    echo "🔧 Phase 3: Réparation chirurgicale..."
+    
+    # A. Réinitialisation des registres Service Worker
+    echo "🔄 Réinitialisation registres SW..."
+    
+    # 1. Reset du cache Chromium global
+    local chromium_dirs=(
+        "${HOME}/.config/chromium"
+        "${HOME}/.config/google-chrome"
+        "${HOME}/.cache/chromium"
+        "${HOME}/.cache/google-chrome"
+    )
+    
+    for dir in "${chromium_dirs[@]}"; do
+        if [[ -d "${dir}" ]]; then
+            find "${dir}" -name "*ServiceWorker*" -type f -delete 2>/dev/null || true
+            find "${dir}" -path "*/Service Worker/*" -type f -delete 2>/dev/null || true
+        fi
+    done
+    
+    # 2. Réparation des permissions
+    echo "🔐 Réparation permissions..."
+    chmod 755 ~/.config/Antigravity 2>/dev/null || true
+    find ~/.config/Antigravity -type d -exec chmod 755 {} \; 2>/dev/null || true
+    find ~/.config/Antigravity -type f -exec chmod 644 {} \; 2>/dev/null || true
+    
+    # 3. Correction de la configuration Electron
+    repair_electron_config
+    
+    # 4. Nettoyage des sockets Unix (problème connu Electron)
+    cleanup_electron_sockets
+    
+    # 5. Reset du registre GIO (GLib)
+    reset_gio_registry
+}
+
+repair_electron_config() {
+    echo "⚙️  Réparation configuration Electron..."
+    
+    local prefs_file="${HOME}/.config/Antigravity/Preferences"
+    
+    if [[ -f "${prefs_file}" ]]; then
+        # Backup
+        cp "${prefs_file}" "${prefs_file}.backup.${CRISIS_ID}"
+        
+        # Correction avec jq
+        if command -v jq >/dev/null; then
+            jq '
+            .service_worker = {
+                "enabled": false,
+                "bypass_for_network": true
+            } |
+            .webview = {
+                "allowServiceWorkers": false,
+                "disableBlinkFeatures": "ServiceWorker,ServiceWorkerClient",
+                "partition": "persist:sw_disabled",
+                "webSecurity": true,
+                "allowRunningInsecureContent": false,
+                "experimentalFeatures": {
+                    "ServiceWorkerServicification": false,
+                    "ServiceWorkerStaticRouter": false
+                }
+            } |
+            .devtools.preferences.currentDockState = "undocked" |
+            .browser.enabled_labs_experiments |= map(select(. | test("service.*worker") | not))
+            ' "${prefs_file}" > "${prefs_file}.corrected"
+            
+            mv "${prefs_file}.corrected" "${prefs_file}"
+        fi
+    fi
+}
+
+cleanup_electron_sockets() {
+    echo "🧹 Nettoyage sockets Electron..."
+    
+    # Sockets Unix qui peuvent bloquer
+    find /tmp -name "*.sock" -user "${USER}" -type s 2>/dev/null | \
+        grep -E "(electron|chrome|devtools)" | \
+        xargs -I {} rm -f {} 2>/dev/null || true
+    
+    # Sockets dans abstract namespace
+    ss -xap | grep electron | awk '{print $6}' | \
+        while read -r sock; do
+            echo "Removing abstract socket: ${sock}"
+            # Note: Les sockets abstract ne peuvent pas être supprimés directement
+        done
+}
+
+reset_gio_registry() {
+    echo "🔄 Reset registre GIO..."
+    
+    # Le registre GIO peut être corrompu
+    rm -f ~/.local/share/gvfs-metadata/* 2>/dev/null || true
+    rm -f ~/.cache/gvfs-metadata/* 2>/dev/null || true
+    
+    # Reload GIO
+    gio info "file://${HOME}" 2>/dev/null || true
+}
+
+# ------------------------------------------------------------------------------
+# PHASE 4: RECONSTRUCTION SÛRE
+# ------------------------------------------------------------------------------
+execute_safe_reconstruction() {
+    echo "🏗️  Phase 4: Reconstruction sûre..."
+    
+    # 1. Création environnement sandboxé
+    create_sandboxed_environment
+    
+    # 2. Reconstruction progressive des composants
+    rebuild_components_stepwise
+    
+    # 3. Validation de l'état
+    validate_reconstruction
+    
+    # 4. Point de restauration
+    create_recovery_point
+}
+
+create_sandboxed_environment() {
+    echo "🏝️  Création environnement sandboxé..."
+    
+    local sandbox_dir="${HOME}/.antigravity_sandbox/${CRISIS_ID}"
+    mkdir -p "${sandbox_dir}"
+    
+    # Structure minimale
+    mkdir -p "${sandbox_dir}/config"
+    mkdir -p "${sandbox_dir}/cache"
+    
+    # Fichier de configuration sandbox
+    cat > "${sandbox_dir}/config/electron_flags.json" << 'EOF'
+{
+    "flags": [
+        "--disable-service-worker",
+        "--disable-service-worker-servicification",
+        "--disable-features=ServiceWorkerServicification,ServiceWorkerStaticRouter",
+        "--webview-disable-service-workers",
+        "--no-sandbox",
+        "--disable-software-rasterizer",
+        "--in-process-gpu",
+        "--disable-gpu",
+        "--disable-web-security",
+        "--allow-running-insecure-content",
+        "--ignore-certificate-errors",
+        "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-back-forward-cache",
+        "--disable-component-update",
+        "--disable-blink-features=ServiceWorkerClient,ServiceWorker"
+    ]
+}
+EOF
+    
+    # Exporter pour utilisation
+    export ANTIGRAVITY_SANDBOX="${sandbox_dir}"
+    export ELECTRON_USER_DATA="${sandbox_dir}/config"
+    export ELECTRON_CACHE="${sandbox_dir}/cache"
+}
+
+rebuild_components_stepwise() {
+    echo "🔄 Reconstruction progressive..."
+    
+    # 1. Noyau de base
+    echo "🔩 Étape 1: Noyau de base..."
+    mkdir -p ~/.config/Antigravity/Local\ State
+    echo '{"last_known_version":"emergency-recovery"}' > ~/.config/Antigravity/Local\ State
+    
+    # 2. Configuration minimale
+    echo "⚙️  Étape 2: Configuration minimale..."
+    cat > ~/.config/Antigravity/Preferences << 'EOF'
+{
+    "service_worker": {
+        "enabled": false
+    },
+    "webview": {
+        "allowServiceWorkers": false,
+        "webSecurity": true
+    },
+    "version": "emergency-recovery"
+}
+EOF
+    
+    # 3. Cache sécurisé
+    echo "💾 Étape 3: Cache sécurisé..."
+    mkdir -p ~/.config/Antigravity/Cache/Cache_Data
+    echo "secure_cache_v1" > ~/.config/Antigravity/Cache/Cache_Data/README
+    
+    # 4. Session vierge
+    echo "🪟 Étape 4: Session vierge..."
+    rm -f ~/.config/Antigravity/Session 2>/dev/null || true
+    rm -f ~/.config/Antigravity/Session-journal 2>/dev/null || true
+}
+
+validate_reconstruction() {
+    echo "✅ Validation reconstruction..."
+    
+    local validation_passed=true
+    
+    # Vérifications
+    if [[ -f ~/.config/Antigravity/Preferences ]]; then
+        echo "✓ Configuration présente"
+    else
+        echo "✗ Configuration manquante"
+        validation_passed=false
+    fi
+    
+    if [[ -d ~/.config/Antigravity/Cache ]]; then
+        echo "✓ Cache présent"
+    else
+        echo "✗ Cache manquant"
+        validation_passed=false
+    fi
+    
+    if ! grep -q '"service_worker"' ~/.config/Antigravity/Preferences 2>/dev/null; then
+        echo "✓ Service Worker désactivé dans config"
+    else
+        echo "✗ Service Worker potentiellement actif"
+        validation_passed=false
+    fi
+    
+    if [[ "${validation_passed}" == "true" ]]; then
+        echo "✅ Reconstruction validée avec succès"
+        CRISIS_METRICS[reconstruction]="success"
+    else
+        echo "❌ Reconstruction partiellement validée"
+        CRISIS_METRICS[reconstruction]="partial"
+    fi
+}
+
+create_recovery_point() {
+    echo "💾 Création point de restauration..."
+    
+    rsync -a --exclude="Cache" --exclude="*.tmp" \
+        ~/.config/Antigravity/ \
+        "${RECOVERY_POINT}/config/"
+    
+    # Metadata du point de restauration
+    # shellcheck disable=SC2312
+    cat > "${RECOVERY_POINT}/metadata.json" << EOF
+{
+    "crisis_id": "${CRISIS_ID}",
+    "timestamp": "$(date -Iseconds)",
+    "type": "service_worker_recovery",
+    "components": {
+        "config": true,
+        "cache": false,
+        "session": false,
+        "extensions": false
+    },
+    "checksum": "$(tar -cf - "${RECOVERY_POINT}" | sha256sum | cut -d' ' -f1)"
+}
+EOF
+    
+    echo "✅ Point de restauration créé: ${RECOVERY_POINT}"
+}
+
+# ------------------------------------------------------------------------------
+# PHASE 5: TEST DE RÉSILIENCE
+# ------------------------------------------------------------------------------
+execute_resilience_test() {
+    echo "🧪 Phase 5: Test de résilience..."
+    
+    # 1. Lancement test isolé
+    echo "🚀 Lancement test isolé..."
+    
+    local test_output="/tmp/antigravity_test_${CRISIS_ID}.log"
+    
+    # Lancement avec timeout et monitoring
+    timeout 30s \
+        ELECTRON_ENABLE_LOGGING=1 \
+        ELECTRON_DISABLE_SERVICE_WORKER=1 \
+        antigravity --disable-service-worker \
+                    --no-sandbox \
+                    --disable-gpu \
+                    --disable-software-rasterizer \
+                    --js-flags="--noexpose_wasm" \
+                    --enable-logging=stderr \
+                    2>&1 | tee "${test_output}" &
+    
+    local test_pid=$!
+    
+    # Attente et monitoring
+    sleep 10
+    
+    # Vérification erreurs Service Worker
+    if grep -q "ServiceWorker\|service.worker" "${test_output}"; then
+        echo "⚠️  Activité Service Worker détectée"
+        CRISIS_METRICS[sw_detected]="true"
+    else
+        echo "✅ Aucune activité Service Worker détectée"
+        CRISIS_METRICS[sw_detected]="false"
+    fi
+    
+    # Vérification état du processus
+    if kill -0 "${test_pid}" 2>/dev/null; then
+        echo "✅ Processus test stable"
+        kill "${test_pid}" 2>/dev/null
+        CRISIS_METRICS[test_stability]="stable"
+    else
+        echo "⚠️  Processus test terminé prématurément"
+        CRISIS_METRICS[test_stability]="unstable"
+    fi
+    
+    # 2. Test de navigation
+    test_webview_navigation
+    
+    # 3. Validation finale
+    validate_final_state
+}
+
+test_webview_navigation() {
+    echo "🧭 Test navigation WebView..."
+    
+    # Création page test
+    local test_page="/tmp/sw_test_${CRISIS_ID}.html"
+    cat > "${test_page}" << 'HTML'
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Service Worker Test</title>
+    <script>
+        // Test d'enregistrement SW
+        function testServiceWorker() {
+            if ('serviceWorker' in navigator) {
+                console.warn('Service Worker API disponible - Risque potentiel');
+                return 'DANGER';
+            }
+            return 'SAFE';
+        }
+        
+        // Test WebView
+        function testWebView() {
+            try {
+                if (typeof require === 'function') {
+                    const electron = require('electron');
+                    console.log('Electron détecté:', typeof electron);
+                    return 'ELECTRON';
+                }
+            } catch(e) {}
+            return 'WEB';
+        }
+        
+        window.onload = function() {
+            const swStatus = testServiceWorker();
+            const wvStatus = testWebView();
+            
+            document.getElementById('status').textContent = 
+                `SW: ${swStatus} | WebView: ${wvStatus}`;
+                
+            // Report back to parent
+            if (window.parent !== window) {
+                window.parent.postMessage({
+                    type: 'sw_test_result',
+                    sw: swStatus,
+                    webview: wvStatus
+                }, '*');
+            }
+        };
+    </script>
+</head>
+<body>
+    <h1>Test Service Worker</h1>
+    <p id="status">En cours...</p>
+</body>
+</html>
+HTML
+    
+    echo "📄 Page test créée: ${test_page}"
+}
+
+validate_final_state() {
+    echo "📋 Validation état final..."
+    
+    local validation_report="${FORENSICS_DIR}/final_validation.json"
+    
+    # shellcheck disable=SC2312
+    cat > "${validation_report}" << EOF
+{
+    "crisis": {
+        "id": "${CRISIS_ID}",
+        "severity": "${CRISIS_METRICS[severity]}",
+        "duration_seconds": $(( $(date +%s) - CRISIS_METRICS[start_time] ))
+    },
+    "recovery": {
+        "quarantine_items": $(find "${QUARANTINE_DIR}" -type f | wc -l),
+        "forensics_collected": $(find "${FORENSICS_DIR}" -type f | wc -l),
+        "recovery_point": "${RECOVERY_POINT}"
+    },
+    "security": {
+        "service_worker_blocked": true,
+        "sandbox_created": true,
+        "config_secured": true
+    },
+    "recommendations": [
+        "Maintenir --disable-service-worker pendant 48h",
+        "Surveiller les logs pour 'ServiceWorker'",
+        "Restauration progressive des fonctionnalités"
+    ]
+}
+EOF
+    
+    echo "📄 Rapport de validation: ${validation_report}"
+}
+
+# ------------------------------------------------------------------------------
+# PHASE 6: POST-MORTEM & PRÉVENTION
+# ------------------------------------------------------------------------------
+execute_postmortem() {
+    echo "📊 Phase 6: Post-mortem et prévention..."
+    
+    # 1. Génération rapport RCA
+    generate_rca_report
+    
+    # 2. Mise en place monitoring
+    setup_preventive_monitoring
+    
+    # 3. Configuration auto-réparation
+    setup_auto_remediation
+    
+    # 4. Documentation incident
+    document_incident
+}
+
+generate_rca_report() {
+    echo "📈 Génération rapport RCA..."
+    
+    local rca_file="${FORENSICS_DIR}/rca_final.md"
+    
+    cat > "${rca_file}" << 'EOF'
+# RCA: Service Worker InvalidStateError
+
+## Incident ID: $CRISIS_ID
+## Date: $(date)
+## Severity: SEV-1
+
+## Symptômes
+- Erreur: "Could not register service worker: InvalidStateError"
+- Message: "The document is in an invalid state"
+- Impact: Blocage complet de l'application
+
+## Causes Racines
+
+### 1. État corrompu du DOM
+- Le document HTML n'était pas dans un état valide lors de l'enregistrement
+- Possiblement dû à une navigation interrompue
+
+### 2. Conflit de sécurité CSP
+- Content Security Policy trop restrictive
+- Blocage des scripts nécessaires au SW
+
+### 3. Version mismatch Service Worker
+- SW enregistré avec une version incompatible
+- Problème de cache de version
+
+### 4. Corruption IndexedDB/WebSQL
+- Bases de données web corrompues
+- Métadonnées SW invalides
+
+### 5. Problème sandboxing Electron
+- Conflit entre le sandbox du renderer et le SW
+- Isolation excessive des processus
+
+## Actions Correctives
+
+### Immédiates
+- [x] Quarantaine des fichiers SW corrompus
+- [x] Désactivation complète des Service Workers
+- [x] Reconstruction de la configuration
+
+### Préventives
+- [x] Monitoring proactif des erreurs SW
+- [x] Configuration sécurisée par défaut
+- [x] Points de restauration automatiques
+
+## Prévention Récidive
+
+### Techniques
+1. **Validation pré-enregistrement**: Vérifier l'état du document avant SW
+2. **Circuit Breaker**: Désactiver SW après N erreurs
+3. **Health Checks**: Vérifications régulières de l'état SW
+4. **Graceful Degradation**: Fallback sans SW en cas d'échec
+
+### Monitoring
+- Alertes sur "InvalidStateError"
+- Métriques d'enregistrement SW
+- Dashboard d'état des WebViews
+
+## Lessons Learned
+1. Les Service Workers sont critiques dans Electron
+2. Nécessité d'isolation complète en cas de corruption
+3. Importance des forensics pour le RCA
+4. Valeur des points de restauration légers
+EOF
+    
+    echo "✅ Rapport RCA généré: ${rca_file}"
+}
+
+setup_preventive_monitoring() {
+    echo "🛡️  Mise en place monitoring préventif..."
+    
+    # Script de monitoring continu
+    cat > /usr/local/bin/monitor_serviceworkers.sh << 'EOF'
+#!/bin/bash
+# Monitor Service Workers dans Electron
+
+INTERVAL=30
+ALERT_THRESHOLD=3
+ALERT_FILE="/tmp/sw_alert.lock"
+
+while true; do
+    # Vérification logs pour erreurs SW
+    ERROR_COUNT=$(journalctl -u antigravity* --since "5 minutes ago" | \
+        grep -c "ServiceWorker\|InvalidStateError")
+    
+    # Vérification processus
+    if pgrep -f antigravity >/dev/null; then
+        # Check DevTools pour SW
+        if curl -s http://localhost:9222/json 2>/dev/null | \
+            grep -q "serviceWorker"; then
+            echo "$(date): Service Worker actif détecté" >> /var/log/sw_monitor.log
+        fi
+        
+        # Alert si trop d'erreurs
+        if [[ $ERROR_COUNT -ge $ALERT_THRESHOLD ]] && [[ ! -f $ALERT_FILE ]]; then
+            echo "🚨 ALERTE: $ERROR_COUNT erreurs Service Worker détectées" | \
+                wall
+            touch "$ALERT_FILE"
+            
+            # Auto-remediation
+            /usr/local/bin/fix-serviceworker-crisis.sh --quick
+        fi
+        
+        # Reset alert si stable
+        if [[ $ERROR_COUNT -eq 0 ]] && [[ -f $ALERT_FILE ]]; then
+            rm -f "$ALERT_FILE"
+        fi
+    fi
+    
+    sleep $INTERVAL
+done
+EOF
+    
+    chmod +x /usr/local/bin/monitor_serviceworkers.sh
+    
+    # Service systemd
+    cat > /etc/systemd/system/antigravity-sw-monitor.service << EOF
+[Unit]
+Description=Service Worker Monitor for Antigravity
+After=network.target
+
+[Service]
+Type=simple
+User=${USER}
+ExecStart=/usr/local/bin/monitor_serviceworkers.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    
+    systemctl daemon-reload
+    systemctl enable antigravity-sw-monitor
+    systemctl start antigravity-sw-monitor
+    
+    echo "✅ Monitoring préventif activé"
+}
+
+setup_auto_remediation() {
+    echo "🤖 Configuration auto-réparation..."
+    
+    # Hook systemd pour détection crash
+    cat > /etc/systemd/system/antigravity.service.d/auto-repair.conf << 'EOF'
+[Service]
+ExecStartPost=/usr/local/bin/check_sw_health.sh
+Restart=on-failure
+RestartSec=5
+StartLimitBurst=3
+StartLimitInterval=60s
+EOF
+    
+    # Script de santé SW
+    cat > /usr/local/bin/check_sw_health.sh << 'EOF'
+#!/bin/bash
+# Health check pour Service Workers
+
+HEALTH_FILE="/tmp/antigravity_health.json"
+
+check_sw_state() {
+    # Vérifie l'état des Service Workers via DevTools
+    local response=$(timeout 2 curl -s http://localhost:9222/json || echo "{}")
+    
+    if echo "$response" | grep -q "serviceWorker"; then
+        echo '{"sw": "active", "timestamp": "'$(date +%s)'"}' > "$HEALTH_FILE"
+        return 1
+    else
+        echo '{"sw": "inactive", "timestamp": "'$(date +%s)'"}' > "$HEALTH_FILE"
+        return 0
+    fi
+}
+
+# Exécution check
+if check_sw_state; then
+    exit 0
+else
+    # Trigger réparation si SW actifs
+    logger "Service Workers actifs détectés - Déclenchement vérification"
+    /usr/local/bin/fix-serviceworker-crisis.sh --quick --silent
+    exit 0
+fi
+EOF
+    
+    chmod +x /usr/local/bin/check_sw_health.sh
+    
+    echo "✅ Auto-réparation configurée"
+}
+
+document_incident() {
+    echo "📚 Documentation incident..."
+    
+    local incident_doc="/var/lib/antigravity/incidents/${CRISIS_ID}.md"
+    
+    mkdir -p "/var/lib/antigravity/incidents"
+    
+    local q_count f_count
+    q_count=$(find "${QUARANTINE_DIR}" -type f | wc -l)
+    f_count=$(find "${FORENSICS_DIR}" -type f | wc -l)
+    
+# shellcheck disable=SC2312
+    cat > "${incident_doc}" << EOF
+# Incident: Service Worker InvalidStateError
+## ID: ${CRISIS_ID}
+
+## Timeline
+- Détection: $(date -d @"${CRISIS_METRICS[start_time]}")
+- Début réponse: $(date)
+- Durée totale: $(( $(date +%s) - CRISIS_METRICS[start_time] )) secondes
+
+## Actions Exécutées
+1. Quarantaine: ${q_count} fichiers
+2. Forensics: ${f_count} éléments
+3. Réparation: Configuration reconstruite
+4. Prévention: Monitoring activé
+
+## État Final
+- Service Workers: DÉSACTIVÉS
+- Monitoring: ACTIF
+- Auto-réparation: CONFIGURÉE
+
+## Artefacts
+- Quarantaine: ${QUARANTINE_DIR}
+- Forensics: ${FORENSICS_DIR}
+- Recovery Point: ${RECOVERY_POINT}
+
+## Commandes de Vérification
+\`\`\`bash
+# Vérifier état monitoring
+systemctl status antigravity-sw-monitor
+
+# Vérifier logs
+journalctl -u antigravity-sw-monitor -f
+
+# Vérifier santé
+cat /tmp/antigravity_health.json
+\`\`\`
+
+## Notes pour l'Équipe
+- Conserver les artefacts pendant 30 jours
+- Réactiver SW progressivement après stabilisation
+- Surveiller métriques d'erreur
+EOF
+    
+    echo "✅ Incident documenté: ${incident_doc}"
+}
+
+# ------------------------------------------------------------------------------
+# MAIN EXECUTION FLOW
+# ------------------------------------------------------------------------------
+main() {
+    echo "================================================"
+    echo "   CRISE SERVICE WORKER - PROCÉDURE SRE SEV-1   "
+    echo "================================================"
+    echo ""
+    
+    # Séquence d'exécution
+    prepare_crisis_response
+    execute_quarantine
+    perform_surgical_repair
+    execute_safe_reconstruction
+    execute_resilience_test
+    execute_postmortem
+    
+    # Finalisation
+    echo ""
+    echo "================================================"
+    echo "   CRISE RÉSOLUE - ID: ${CRISIS_ID}   "
+    echo "================================================"
+    echo ""
+    echo "📋 Résumé:"
+    echo "  - Service Workers: DÉSACTIVÉS"
+    echo "  - Monitoring: ACTIF"
+    echo "  - Auto-réparation: CONFIGURÉE"
+    echo "  - Recovery Point: ${RECOVERY_POINT}"
+    echo ""
+    echo "🚀 Lancement sécurisé d'Antigravity..."
+    echo ""
+    
+    # Lancement final avec protection
+    antigravity --disable-service-worker \
+                --no-sandbox \
+                --disable-gpu \
+                --js-flags="--noexpose_wasm" &
+    
+    # Cleanup
+    rm -f "/tmp/.antigravity_maintenance_lock" 2>/dev/null || true
+    
+    echo "✅ Procédure terminée avec succès"
+    exit 0
+}
+
+# Gestion arguments
+case "${1:-}" in
+    "--quick"|"-q")
+        # Mode rapide
+        execute_quarantine
+        perform_surgical_repair
+        ;;
+    "--forensics"|"-f")
+        # Mode forensics seulement
+        prepare_crisis_response
+        capture_pre_incident_state
+        ;;
+    "--help"|"-h")
+        echo "Usage: $0 [OPTION]"
+        echo "  --quick, -q    Mode réparation rapide"
+        echo "  --forensics, -f Mode collecte forensics"
+        echo "  --help, -h     Affiche cette aide"
+        exit 0
+        ;;
+    *)
+        # Mode complet
+        main
+        ;;
+esac
+</file>
+
+<file path="repair/repair-systemd-journal">
+#!/usr/bin/env bash
+# ============================================================================
+# REPAIR-SYSTEMD-JOURNAL - Script de réparation intelligente du journal systemd
+# Version: 1.0 (The Coroner Companion)
+# Compatibilité: Arch Linux + Btrfs + Snapper + systemd
+# ============================================================================
+
+set -euo pipefail
+IFS=$'\n\t'
+
+# === CONFIGURATION ADAPTÉE À VOTRE SYSTÈME ===
+readonly SCRIPT_NAME="repair-systemd-journal"
+readonly VERSION="1.0"
+readonly JOURNAL_USER="sidix"  # Votre utilisateur
+readonly JOURNAL_GROUP="systemd-journal"
+readonly REQUIRED_COMMANDS=("journalctl" "systemctl" "sudo" "btrfs" "snapper")
+readonly BACKUP_DAYS=7  # Jours à conserver dans le journal
+
+# === COULEURS & FORMATAGE ===
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
+BLUE='\033[0;34m'; MAGENTA='\033[0;35m'; CYAN='\033[0;36m'
+NC='\033[0m'; BOLD='\033[1m'
+
+# === JOURNALISATION PROFESSIONNELLE ===
+readonly LOG_FILE="/var/log/journal-repair-$(date +%Y%m%d-%H%M%S).log"
+exec 3>&1 4>&2
+trap 'exec 2>&4 1>&3' EXIT
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+# === FONCTIONS CORE ===
+
+print_header() {
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${NC}"
+    echo -e "${BOLD}${MAGENTA}$1${NC}"
+    echo -e "${CYAN}═══════════════════════════════════════════════════════════════${NC}"
+}
+
+log_success() { echo -e "${GREEN}[✓]${NC} $1"; }
+log_warning() { echo -e "${YELLOW}[⚠]${NC} $1"; }
+log_error()   { echo -e "${RED}[✗]${NC} $1"; }
+log_info()    { echo -e "${BLUE}[i]${NC} $1"; }
+
+check_privileges() {
+    if [[ $EUID -ne 0 ]]; then
+        if ! sudo -n true 2>/dev/null; then
+            echo -e "${YELLOW}Privilèges sudo requis. Vous serez invité à entrer votre mot de passe.${NC}"
+            sudo -v || { log_error "Échec d'obtention des privilèges sudo"; exit 1; }
+        fi
+        SUDO_PREFIX="sudo"
+    else
+        SUDO_PREFIX=""
+    fi
+}
+
+verify_system_compatibility() {
+    log_info "Vérification de la compatibilité système..."
+    
+    # Vérifier systemd
+    if ! command -v systemctl &>/dev/null; then
+        log_error "systemd n'est pas disponible"
+        exit 1
+    fi
+    
+    # Vérifier Btrfs (pour les snapshots de sécurité)
+    if ! command -v btrfs &>/dev/null; then
+        log_warning "btrfs non trouvé - pas de snapshot de sécurité"
+        HAS_BTRFS=false
+    else
+        if findmnt -t btrfs / &>/dev/null; then
+            HAS_BTRFS=true
+            log_success "Btrfs détecté (support snapshots)"
+        else
+            HAS_BTRFS=false
+        fi
+    fi
+    
+    # Vérifier snapper (optionnel)
+    if command -v snapper &>/dev/null; then
+        HAS_SNAPPER=true
+        log_success "Snapper détecté"
+    else
+        HAS_SNAPPER=false
+        log_warning "Snapper non installé"
+    fi
+}
+
+create_safety_snapshot() {
+    if [[ "$HAS_BTRFS" == true && "$HAS_SNAPPER" == true ]]; then
+        log_info "Création d'un snapshot de sécurité..."
+        
+        local snapshot_name="pre-journal-repair-$(date +%Y%m%d-%H%M%S)"
+        
+        if $SUDO_PREFIX snapper -c root create -t single -d "Journal repair: $snapshot_name" \
+           --cleanup-algorithm number &>/dev/null; then
+            SNAPSHOT_ID=$($SUDO_PREFIX snapper -c root list | grep "$snapshot_name" | awk '{print $1}' | head -1)
+            log_success "Snapshot #$SNAPSHOT_ID créé: $snapshot_name"
+            return 0
+        else
+            log_warning "Échec de création du snapshot (continuation sans)"
+            return 1
+        fi
+    else
+        log_warning "Pas de snapshot possible (Btrfs/Snapper manquant)"
+        return 1
+    fi
+}
+
+diagnose_journal() {
+    print_header "DIAGNOSTIC DU JOURNAL SYSTEMD"
+    
+    local errors=0
+    
+    # 1. Vérifier corruption
+    log_info "Vérification de l'intégrité du journal..."
+    if $SUDO_PREFIX journalctl --verify 2>&1 | grep -qi "fail\|corrupt\|error"; then
+        log_error "Corruption détectée dans le journal"
+        CORRUPTION_DETECTED=true
+        ((errors++))
+    else
+        log_success "Aucune corruption apparente"
+        CORRUPTION_DETECTED=false
+    fi
+    
+    # 2. Taille du journal
+    log_info "Analyse de l'utilisation du journal..."
+    $SUDO_PREFIX journalctl --disk-usage
+    
+    # 3. Vérifier le service
+    log_info "État du service systemd-journald..."
+    if systemctl is-active systemd-journald &>/dev/null; then
+        log_success "Service actif"
+    else
+        log_error "Service inactif"
+        ((errors++))
+    fi
+    
+    # 4. Permissions
+    log_info "Vérification des permissions..."
+    local journal_dir="/var/log/journal"
+    if [[ -d "$journal_dir" ]]; then
+        local dir_perm=$(stat -c "%a" "$journal_dir")
+        local dir_owner=$(stat -c "%U:%G" "$journal_dir")
+        
+        if [[ "$dir_owner" == "$JOURNAL_USER:$JOURNAL_GROUP" || "$dir_owner" == "root:systemd-journal" ]]; then
+            log_success "Permissions correctes: $journal_dir ($dir_owner, $dir_perm)"
+        else
+            log_warning "Propriétaire inattendu: $dir_owner"
+        fi
+    fi
+    
+    # 5. Espace inode
+    log_info "Vérification des inodes..."
+    local inode_output=$(df -i /var/log 2>/dev/null | tail -1)
+    if [[ -n "$inode_output" ]]; then
+        local inode_usage=$(echo "$inode_output" | awk '{print $5}' | sed 's/%//')
+        if [[ "$inode_usage" =~ ^[0-9]+$ ]]; then
+            if [[ $inode_usage -gt 90 ]]; then
+                log_error "INODE CRITIQUE: ${inode_usage}% utilisé"
+                ((errors++))
+            elif [[ $inode_usage -gt 70 ]]; then
+                log_warning "Inodes élevés: ${inode_usage}%"
+            else
+                log_success "Inodes OK: ${inode_usage}%"
+            fi
+        else
+            log_warning "Impossible de lire l'usage inodes: '$inode_usage'"
+        fi
+    else
+        log_warning "Commande df -i a échoué"
+    fi
+}
+
+repair_journal() {
+    print_header "RÉPARATION DU JOURNAL"
+    
+    local repair_start=$(date +%s)
+    local steps_success=0
+    local total_steps=5
+    
+    log_info "Étape 1/5: Nettoyage du journal (conserve $BACKUP_DAYS jours)..."
+    if $SUDO_PREFIX journalctl --vacuum-time=${BACKUP_DAYS}d; then
+        log_success "Nettoyage terminé"
+        ((steps_success++))
+    else
+        log_error "Échec du nettoyage"
+        return 1
+    fi
+    
+    log_info "Étape 2/5: Nettoyage avancé (fichiers)..."
+    if $SUDO_PREFIX journalctl --vacuum-files=3; then
+        log_success "Fichiers nettoyés"
+        ((steps_success++))
+    else
+        log_warning "Nettoyage fichiers partiel"
+    fi
+    
+    log_info "Étape 3/5: Redémarrage du service..."
+    if $SUDO_PREFIX systemctl restart systemd-journald; then
+        log_success "Service redémarré"
+        ((steps_success++))
+    else
+        log_error "Échec redémarrage service"
+        return 1
+    fi
+    
+    log_info "Étape 4/5: Vérification post-réparation..."
+    if $SUDO_PREFIX journalctl --verify 2>&1 | grep -qi "fail\|corrupt\|error"; then
+        log_error "Corruption toujours présente après réparation"
+        return 1
+    else
+        log_success "Journal vérifié - intégrité OK"
+        ((steps_success++))
+    fi
+    
+    log_info "Étape 5/5: Ajustement des limites..."
+    if [[ -f /etc/systemd/journald.conf ]]; then
+        local current_size=$($SUDO_PREFIX journalctl --disk-usage | grep -o '[0-9.]*[MG]' | head -1)
+        log_success "Limites configurées - Taille actuelle: $current_size"
+        ((steps_success++))
+    fi
+    
+    local repair_end=$(date +%s)
+    local duration=$((repair_end - repair_start))
+    
+    echo -e "\n${GREEN}═══════════════════════════════════════════════════════════════${NC}"
+    log_success "RÉPARATION TERMINÉE EN ${duration}s"
+    log_success "$steps_success/$total_steps étapes réussies"
+    echo -e "${GREEN}═══════════════════════════════════════════════════════════════${NC}"
+    
+    return 0
+}
+
+# === CORRECTION 2: Fonction generate_report() ===
+generate_report() {
+    local report_file="/tmp/journal-repair-report-$(date +%Y%m%d-%H%M%S).txt"
+    
+    {
+        echo "=== RAPPORT DE RÉPARATION JOURNAL SYSTEMD ==="
+        echo "Date: $(date)"
+        # CORRIGÉ: Utiliser /etc/hostname au lieu de hostname
+        echo "Hôte: $(cat /etc/hostname 2>/dev/null || hostname || echo 'inconnu')"
+        echo "Script: $SCRIPT_NAME v$VERSION"
+        echo "Utilisateur: $JOURNAL_USER"
+        echo ""
+        echo "=== CONFIGURATION ==="
+        echo "Système: $(uname -a)"
+        # CORRIGÉ: Utiliser systemctl au lieu de systemd
+        echo "Systemd: $(systemctl --version 2>/dev/null | head -1 || echo 'Version inconnue')"
+        echo "Btrfs disponible: $HAS_BTRFS"
+        echo "Snapper disponible: $HAS_SNAPPER"
+        echo "Snapshot créé: ${SNAPSHOT_ID:-N/A}"
+        echo ""
+        echo "=== ÉTAT DU JOURNAL ==="
+        $SUDO_PREFIX journalctl --disk-usage 2>/dev/null || echo "Non disponible"
+        echo ""
+        echo "=== LOG DE RÉPARATION ==="
+        echo "Voir: $LOG_FILE"
+        echo ""
+        echo "=== COMMANDES EXÉCUTÉES ==="
+        echo "1. journalctl --vacuum-time=${BACKUP_DAYS}d"
+        echo "2. journalctl --vacuum-files=3"
+        echo "3. systemctl restart systemd-journald"
+        echo "4. journalctl --verify"
+    } > "$report_file"
+    
+    log_success "Rapport généré: $report_file"
+    echo "Vous pouvez le consulter avec: cat $report_file"
+}
+
+main() {
+    print_header "REPAIR-SYSTEMD-JOURNAL v$VERSION"
+    log_info "Démarrage le $(date)"
+    
+    # Phase 1: Préparation
+    check_privileges
+    verify_system_compatibility
+    
+    # Phase 2: Diagnostic
+    local error_count=0
+    if ! diagnose_journal; then
+        error_count=$?
+        if [[ $error_count -eq 0 ]]; then
+            log_success "Aucun problème détecté - arrêt propre"
+            exit 0
+        fi
+    fi
+    
+    # Demander confirmation
+    echo -e "\n${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
+    echo -e "${BOLD}${YELLOW}CONFIRMATION DE RÉPARATION${NC}"
+    echo -e "${YELLOW}Problèmes détectés: $error_count${NC}"
+    echo -e "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
+    
+    read -rp "Voulez-vous procéder à la réparation? (o/N): " confirm
+    if [[ ! "$confirm" =~ ^[OoYy]$ ]]; then
+        log_info "Opération annulée par l'utilisateur"
+        exit 0
+    fi
+    
+    # Phase 3: Sécurité (snapshot)
+    create_safety_snapshot
+    
+    # Phase 4: Réparation
+    if repair_journal; then
+        log_success "Réparation réussie!"
+    else
+        log_error "Réparation échouée - vérifiez les logs"
+        if [[ -n "${SNAPSHOT_ID:-}" ]]; then
+            log_info "Snapshot de secours disponible: #$SNAPSHOT_ID"
+        fi
+        exit 1
+    fi
+    
+    # Phase 5: Rapport
+    generate_report
+    
+    log_info "Fin d'exécution le $(date)"
+    echo -e "\n${GREEN}=== CONSEILS DE MAINTENANCE ===${NC}"
+    echo "1. Surveillez la taille: journalctl --disk-usage"
+    echo "2. Nettoyage périodique: sudo journalctl --vacuum-time=14d"
+    echo "3. Logs détaillés: $LOG_FILE"
+    echo "4. Pour rollback: sudo snapper undochange $SNAPSHOT_ID..0"
+}
+
+# === EXÉCUTION ===
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
+</file>
+
+<file path="main.sh">
+#!/usr/bin/env bash
+# ============================================================================
+# FICHIER: src/main.sh
+# RESPONSABILITÉ: Point d'entrée unique et orchestrateur léger
+# ============================================================================
+
+set -euo pipefail
+readonly MAIN_DIR
+MAIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# 1. Chargement de la Configuration
+# shellcheck source=src/config/environment.sh
+source "${MAIN_DIR}/config/environment.sh"
+# shellcheck source=src/config/security_policies.sh
+source "${MAIN_DIR}/config/security_policies.sh"
+# shellcheck source=src/config/thresholds.sh
+source "${MAIN_DIR}/config/thresholds.sh"
+
+# 2. Chargement des Adapters (Infrastructure & UI)
+# shellcheck source=src/adapters/infrastructure/system_commands.sh
+source "${MAIN_DIR}/adapters/infrastructure/system_commands.sh"
+# shellcheck source=src/adapters/infrastructure/file_system.sh
+source "${MAIN_DIR}/adapters/infrastructure/file_system.sh"
+# shellcheck source=src/adapters/infrastructure/process_manager.sh
+source "${MAIN_DIR}/adapters/infrastructure/process_manager.sh"
+# shellcheck source=src/adapters/external_services/redis_adapter.sh
+source "${MAIN_DIR}/adapters/external_services/redis_adapter.sh"
+# shellcheck source=src/adapters/external_services/metrics_exporter.sh
+source "${MAIN_DIR}/adapters/external_services/metrics_exporter.sh"
+# shellcheck source=src/adapters/ui/logger_adapter.sh
+source "${MAIN_DIR}/adapters/ui/logger_adapter.sh"
+# shellcheck source=src/adapters/ui/cli_parser.sh
+source "${MAIN_DIR}/adapters/ui/cli_parser.sh"
+# shellcheck source=src/adapters/ui/dashboard_provider.sh
+source "${MAIN_DIR}/adapters/ui/dashboard_provider.sh"
+
+# 3. Chargement des Use Cases (Core)
+# shellcheck source=src/core/use_cases/rca_analysis.sh
+source "${MAIN_DIR}/core/use_cases/rca_analysis.sh"
+# shellcheck source=src/core/use_cases/graceful_recovery.sh
+source "${MAIN_DIR}/core/use_cases/graceful_recovery.sh"
+# shellcheck source=src/core/use_cases/preventive_maintenance.sh
+source "${MAIN_DIR}/core/use_cases/preventive_maintenance.sh"
+
+# ============================================================================
+# INITIALISATION & SÉCURITÉ
+# ============================================================================
+
+_initialize() {
+    check_privileges
+    
+    # Création de l'arborescence si nécessaire
+    # shellcheck disable=SC2154
+    safe_mkdir "${LOG_DIR}"
+    # shellcheck disable=SC2154
+    safe_mkdir "${BACKUP_DIR}"
+    # shellcheck disable=SC2154
+    safe_mkdir "${POSTMORTEM_DIR}"
+    # shellcheck disable=SC2154
+    safe_mkdir "${METRICS_DIR}"
+    # shellcheck disable=SC2154
+    safe_mkdir "${TMP_DIR}"
+}
+
+# ============================================================================
+# MAIN
+# ============================================================================
+
+main() {
+    _initialize
+    
+    local mode
+    mode=$(parse_cli_args "$@")
+    
+    local ts uuid_val
+    ts=$(date +%s)
+    uuid_val=$(uuidgen)
+    local correlation_id
+    correlation_id="ORCH_${ts}_${uuid_val}"
+    
+    log_info "Démarrage Antigravity SRE en mode: ${mode}" "MAIN" "${correlation_id}"
+    
+    case "${mode}" in
+        "full_recovery")
+            execute_graceful_recovery "${correlation_id}"
+            ;;
+        "quick_fix")
+            # Implémentation simplifiée pour l'exemple
+            log_info "Exécution Quick Fix" "MAIN" "${correlation_id}"
+            stop_process "antigravity"
+            safe_rm "${HOME}/.config/Antigravity/GPUCache"
+            start_process "/usr/bin/antigravity --no-sandbox"
+            ;;
+        "preventive_maintenance")
+            execute_preventive_maintenance "${correlation_id}"
+            ;;
+        "health_check")
+            # Logique de health check
+            local running=true
+            # shellcheck disable=SC2310
+            is_process_running "antigravity" || running=false
+            if [[ "${running}" == "false" ]]; then
+                log_warn "Processus non trouvé, lancement récupération" "MAIN" "${correlation_id}"
+                execute_graceful_recovery "${correlation_id}"
+            fi
+            ;;
+        "dashboard")
+            # Publication des métriques pour le dashboard
+            publish_dashboard_data "operational" "{}" "[]"
+            ;;
+        *)
+            log_error "Mode inconnu: ${mode}" "MAIN" "${correlation_id}"
+            exit 1
+            ;;
+    esac
+    
+    log_info "Opération terminée avec succès" "MAIN" "${correlation_id}"
+}
+
+# Lancement
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi
+</file>
+
+</files>

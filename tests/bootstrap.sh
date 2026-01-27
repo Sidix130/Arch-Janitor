@@ -7,18 +7,18 @@
 set -euo pipefail
 
 LIB_DIR="tests/libs"
-mkdir -p "$LIB_DIR"
+mkdir -p "${LIB_DIR}"
 
 install_lib() {
     local name=$1
     local url=$2
-    local target="$LIB_DIR/$name"
+    local target="${LIB_DIR}/${name}"
 
-    if [[ ! -d "$target" ]]; then
-        echo "📦 Installation de $name..."
-        git clone --depth 1 "$url" "$target"
+    if [[ ! -d "${target}" ]]; then
+        echo "📦 Installation de ${name}..."
+        git clone --depth 1 "${url}" "${target}"
     else
-        echo "✅ $name est déjà installé."
+        echo "✅ ${name} est déjà installé."
     fi
 }
 

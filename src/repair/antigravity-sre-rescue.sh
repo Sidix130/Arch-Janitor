@@ -8,6 +8,7 @@
 
 set -euo pipefail
 IFS=$'\n\t'
+export ANTIGRAVITY_ROOT="${ANTIGRAVITY_ROOT:-}"
 
 # ==============================================================================
 # PORTS (Interface définie par les besoins métier)
@@ -56,14 +57,17 @@ Logger() {
     local log_entry
     
     # Format structuré pour ingestion ELK/Loki
-    log_entry=$(jq -n \
-        --arg ts "$timestamp" \
-        --arg ns "$namespace" \
-        --arg lvl "$level" \
-        --arg msg "$message" \
-        --arg cid "$correlation_id" \
-        --arg host "$(hostname)" \
-        --arg user "$(whoami)" \
+    local host user
+    host=$(hostname)
+    user=$(whoami)
+    log_entry=$(jq -cn \
+        --arg ts "${timestamp}" \
+        --arg ns "${namespace}" \
+        --arg lvl "${level}" \
+        --arg msg "${message}" \
+        --arg cid "${correlation_id}" \
+        --arg host "${host}" \
+        --arg user "${user}" \
         --arg app "Antigravity-SRE" \
         '{
             timestamp: $ts,
@@ -75,26 +79,29 @@ Logger() {
             user: $user,
             application: $app,
             environment: "production"
-        }' 2>/dev/null || echo "[$timestamp][$level][$namespace] $message")
+        }' 2>/dev/null || echo "[${timestamp}][${level}][${namespace}] ${message}")
     
     # Écriture multi-sorties (principe SRE: redundant logging)
-    echo "$log_entry" >> "/var/log/antigravity/sre-rescue.$(date +%Y%m%d).log"
-    echo "$log_entry" >> "/tmp/antigravity_emergency.log"
+    echo "${log_entry}" >> "${ANTIGRAVITY_ROOT}/var/log/antigravity/sre-rescue.$(date +%Y%m%d).log"
+    echo "${log_entry}" >> "${ANTIGRAVITY_ROOT}/tmp/antigravity_emergency.log"
     
     # Journal système (pour integration avec systemd)
-    logger -t "antigravity-sre[$$]" -p "user.$level" "$namespace: $message"
+    logger -t "antigravity-sre[$$]" -p "user.${level}" "${namespace}: ${message}"
     
     # Sortie console avec couleurs
-    case $level in
-        "ERROR") >&2 echo -e "\e[31m❌ [$namespace] $message\e[0m" ;;
-        "WARN")  echo -e "\e[33m⚠️  [$namespace] $message\e[0m" ;;
-        "INFO")  echo -e "\e[32mℹ️  [$namespace] $message\e[0m" ;;
-        "DEBUG") [[ ${DEBUG:-false} == "true" ]] && echo -e "\e[36m🐛 [$namespace] $message\e[0m" ;;
-        "METRIC") echo -e "\e[35m📊 [$namespace] $message\e[0m" ;;
+    case "${level}" in
+        "ERROR") >&2 echo -e "\e[31m❌ [${namespace}] ${message}\e[0m" ;;
+        "WARN")  echo -e "\e[33m⚠️  [${namespace}] ${message}\e[0m" ;;
+        "INFO")  echo -e "\e[32mℹ️  [${namespace}] ${message}\e[0m" ;;
+        "DEBUG") [[ ${DEBUG:-false} == "true" ]] && echo -e "\e[36m🐛 [${namespace}] ${message}\e[0m" ;;
+        "METRIC") echo -e "\e[35m📊 [${namespace}] ${message}\e[0m" ;;
+        *) echo -e "[${namespace}] ${message}" ;;
     esac
     
     # Export pour dashboards temps-réel
-    echo "$(date +%s),$level,$namespace" >> "/tmp/antigravity_metrics.csv"
+    local ts_metrics
+    ts_metrics=$(date +%s)
+    echo "${ts_metrics},${level},${namespace}" >> "${ANTIGRAVITY_ROOT}/tmp/antigravity_metrics.csv"
 }
 
 # ------------------------------------------------------------------------------
@@ -105,11 +112,13 @@ Metrics() {
     local metric_entry
     
     # Format OpenMetrics/Prometheus
-    metric_entry="antigravity_sre_$(echo $metric_name | tr '[:upper:]' '[:lower:]' | tr ' ' '_')"
-    [[ -n "$labels" ]] && metric_entry="${metric_entry}{$labels}"
-    metric_entry="${metric_entry} $value"
+    local metric_slug
+    metric_slug=$(echo "${metric_name}" | tr '[:upper:]' '[:lower:]' | tr ' ' '_')
+    metric_entry="antigravity_sre_${metric_slug}"
+    [[ -n "${labels}" ]] && metric_entry="${metric_entry}{${labels}}"
+    metric_entry="${metric_entry} ${value}"
     
-    echo "${metric_entry}" >> "/var/lib/node_exporter/textfile_collector/antigravity.prom"
+    echo "${metric_entry}" >> "${ANTIGRAVITY_ROOT}/var/lib/node_exporter/textfile_collector/antigravity.prom"
     
     # Pour dashboard temps-réel
     local ts
@@ -133,10 +142,8 @@ ProcessManager() {
             Logger "PROCESS" "INFO" "Arrêt gracieux de ${process_name}"
             
             # Signal SIGTERM puis SIGKILL après délai
-            pids=$(pgrep -f "${process_name}" || echo "")
-            if [[ -n "${pids}" ]]; then
-                # shellcheck disable=SC2086
-                kill -TERM ${pids} 2>/dev/null
+            if pgrep -f "${process_name}" >/dev/null; then
+                pkill -f "${process_name}" 2>/dev/null
                 
                 # Attente avec timeout (principe SRE: timeboxed operations)
                 local timeout=10
@@ -152,7 +159,7 @@ ProcessManager() {
                     local pids_to_kill
                     pids_to_kill=$(pgrep -f "${process_name}")
                     # shellcheck disable=SC2086
-                    kill -9 ${pids_to_kill} 2>/dev/null
+                    command kill -9 ${pids_to_kill} 2>/dev/null
                     Metrics "process_force_kills" 1 "process=\"${process_name}\""
                 fi
             fi
@@ -162,7 +169,7 @@ ProcessManager() {
             pids=$(pgrep -f "${process_name}" || echo "")
             if [[ -n "${pids}" ]]; then
                 # shellcheck disable=SC2086
-                kill -9 ${pids} 2>/dev/null
+                command kill -9 ${pids} 2>/dev/null
                 Logger "PROCESS" "INFO" "Processus ${process_name} stoppé"
             fi
             ;;
@@ -198,7 +205,7 @@ ProcessManager() {
 PerformRCA() {
     local correlation_id="${1:-"unknown"}"
     local evidence_dir
-    evidence_dir="/var/lib/antigravity/postmortem/$(date +%Y%m%d_%H%M%S)"
+    evidence_dir="${ANTIGRAVITY_ROOT}/var/lib/antigravity/postmortem/$(date +%Y%m%d_%H%M%S)"
     mkdir -p "${evidence_dir}"
     
     Logger "RCA" "INFO" "Début analyse cause racine" "${correlation_id}"
@@ -264,7 +271,7 @@ EOF
 # ------------------------------------------------------------------------------
 BackupState() {
     local backup_type=$1
-    local backup_root="/var/backups/antigravity"
+    local backup_root="${ANTIGRAVITY_ROOT}/var/backups/antigravity"
     local timestamp backup_dir
     timestamp=$(date +%Y%m%d_%H%M%S)
     backup_dir="${backup_root}/${backup_type}/${timestamp}"

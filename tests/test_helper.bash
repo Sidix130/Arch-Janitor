@@ -5,9 +5,10 @@
 # ==============================================================================
 
 # Chargement des bibliothèques Bats
-load "libs/bats-support/load"
-load "libs/bats-assert/load"
-load "libs/bats-file/load"
+HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+load "${HELPER_DIR}/libs/bats-support/load"
+load "${HELPER_DIR}/libs/bats-assert/load"
+load "${HELPER_DIR}/libs/bats-file/load"
 
 # Configuration de la Sandbox
 setup_sandbox() {
@@ -19,13 +20,14 @@ setup_sandbox() {
     mkdir -p "${FAKE_ROOT}"
 
     # Simulation de l'arborescence système
-    mkdir -p "${FAKE_ROOT}"{/etc/systemd/system,/var/log/antigravity,/var/backups/antigravity,/var/lib/antigravity/postmortem,/var/lib/node_exporter/textfile_collector}
+    mkdir -p "${FAKE_ROOT}"{/etc/systemd/system,/var/log/antigravity,/var/backups/antigravity,/var/lib/antigravity/postmortem,/var/lib/node_exporter/textfile_collector,/tmp}
     local current_user
     current_user="$(whoami)"
     mkdir -p "${FAKE_ROOT}/home/${current_user}/.config/Antigravity"
 
     # Redéfinition des variables d'environnement pour pointer vers la sandbox
     export HOME="${FAKE_ROOT}/home/${current_user}"
+    export ANTIGRAVITY_ROOT="${FAKE_ROOT}"
     # Note: Le script utilise des chemins absolus codés en dur (ex: /var/log).
     # Pour un test paranoïaque, on devrait idéalement utiliser 'proot' ou des namespaces,
     # mais pour cette implémentation, on va mocker les commandes qui accèdent à ces chemins.

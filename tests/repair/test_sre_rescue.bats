@@ -64,6 +64,7 @@ teardown() {
 @test "ProcessManager: devrait arrêter un processus proprement" {
     # Mocks pour simuler un processus existant puis arrêté
     mock_command "pgrep" "1234" 0
+    mock_command "pkill" "" 0
     mock_command "kill" "" 0
     mock_command "logger"
     
@@ -73,6 +74,6 @@ teardown() {
     run ProcessManager "graceful_stop" "test-app"
     
     assert_success
-    assert_mock_called "kill"
+    assert_mock_called "pkill"
     assert_mock_called "pgrep"
 }

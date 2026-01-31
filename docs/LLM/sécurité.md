@@ -114,18 +114,11 @@ find ~/.config/Antigravity -type f ! -perm 644 -exec chmod 644 {} \;  # Ligne 28
 - Modifications de permissions récursives sans backup
 - Peut rendre des fichiers exécutables non-exécutables
 
-### **4. Logs Non Chiffrés Contenant des Données Sensibles**
 
-```bash
-journalctl -u antigravity* --since "1 hour ago" > "${evidence_dir}/systemd.logs"  # Ligne 142
-```
-
-- Capture de logs système pouvant contenir des informations sensibles
-- Stockage en clair sans contrôle d'accès
 
 ## 🎯 **RECOMMANDATIONS DE CORRECTION**
 
-### **Immédiates (High Priority)**
+### **Immédiatement corrige: (High Priority)**
 
 1. **Supprimer les appels `sudo` non contrôlés**
 2. **Retirer le serveur Netcat exposé**

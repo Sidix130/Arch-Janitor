@@ -1,43 +1,42 @@
-graph TD
-    subgraph "Interface (Ports)"
-        BP[Business Ports]
-        TP[Technical Ports]
+graph LR
+    subgraph "User Space"
+        AG[Antigravity App]
+        SRE[SRE Rescue Script]
     end
 
-    subgraph "Adapters"
-        L[Logger]
-        M[Metrics]
-        PM[ProcessManager]
-        DM[DashboardMetrics]
+    subgraph "System Services"
+        SD[Systemd]
+        CJ[Cron Jobs]
+        LR[Logrotate]
     end
 
-    subgraph "Core (Use Cases)"
-        RCA[PerformRCA]
-        BS[BackupState]
-        IR[IntelligentRepair]
-        PR[PreventRecurrence]
+    subgraph "Observability Stack"
+        NE[Node Exporter]
+        PROM[Prometheus]
+        REDIS[Redis]
+        LOKI[Loki/ELK]
     end
 
-    subgraph "Orchestrator"
-        MO[MainOrchestrator]
+    subgraph "Storage"
+        FS[/var/log/antigravity]
+        BK[/var/backups/antigravity]
+        PMD[/var/lib/antigravity/postmortem]
     end
 
-    MO --> RCA
-    MO --> BS
-    MO --> PM
-    MO --> IR
-    MO --> PR
+    SRE -- manages --> AG
+    SRE -- registers --> SD
+    SRE -- schedules --> CJ
     
-    RCA --> L
-    RCA --> M
-    BS --> L
-    BS --> M
-    IR --> L
-    IR --> M
-    PR --> L
+    SRE -- writes logs --> FS
+    SRE -- creates backups --> BK
+    SRE -- stores evidence --> PMD
     
-    PM --> L
-    PM --> M
+    FS -- rotated by --> LR
     
-    MO --> DM
-    DM --> L
+    SRE -- exposes metrics --> NE
+    NE -- scraped by --> PROM
+    SRE -- pushes to --> REDIS
+    FS -- ingested by --> LOKI
+    
+    SD -- monitors --> AG
+    SD -- triggers --> SRE

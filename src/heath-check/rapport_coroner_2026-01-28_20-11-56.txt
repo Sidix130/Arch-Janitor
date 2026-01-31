@@ -1,0 +1,500 @@
+═══════════════════════════════════════════════════════════════
+║ THE CORONER - RAPPORT DE DIAGNOSTIC SYSTÈME
+║ Version: 1.3
+║ Date: 2026-01-28 20:13:57
+║ Hôte: archlinux
+║ Utilisateur: pop-os
+═══════════════════════════════════════════════════════════════
+
+╔═══════════════════════════════════════════════════════════════
+║ BILAN DE SANTÉ SYSTÈME
+╚═══════════════════════════════════════════════════════════════
+
+✓ Aucun problème critique détecté
+
+
+
+═══════════════════════════════════════════════════════════════
+║ DONNÉES BRUTES
+═══════════════════════════════════════════════════════════════
+
+--- MATÉRIEL ---
+
+CPU:
+Architecture:                         x86_64
+CPU op-mode(s):                       32-bit, 64-bit
+Address sizes:                        39 bits physical, 48 bits virtual
+Byte Order:                           Little Endian
+CPU(s):                               12
+On-line CPU(s) list:                  0-11
+Vendor ID:                            GenuineIntel
+Model name:                           12th Gen Intel(R) Core(TM) i5-12400
+CPU family:                           6
+Model:                                151
+Thread(s) per core:                   2
+Core(s) per socket:                   6
+Socket(s):                            1
+Stepping:                             5
+CPU(s) scaling MHz:                   42%
+CPU max MHz:                          4400.0000
+CPU min MHz:                          800.0000
+BogoMIPS:                             4992.00
+Flags:                                fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush dts acpi mmx fxsr sse sse2 ss ht tm pbe syscall nx pdpe1gb rdtscp lm constant_tsc art arch_perfmon pebs bts rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq dtes64 monitor ds_cpl vmx est tm2 ssse3 sdbg fma cx16 xtpr pdcm sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand lahf_lm abm 3dnowprefetch cpuid_fault epb ssbd ibrs ibpb stibp ibrs_enhanced tpr_shadow flexpriority ept vpid ept_ad fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb intel_pt sha_ni xsaveopt xsavec xgetbv1 xsaves split_lock_detect user_shstk avx_vnni dtherm ida arat pln pts hwp hwp_notify hwp_act_window hwp_epp hwp_pkg_req hfi vnmi umip pku ospke waitpkg gfni vaes vpclmulqdq rdpid movdiri movdir64b fsrm md_clear serialize arch_lbr ibt flush_l1d arch_capabilities
+Virtualization:                       VT-x
+L1d cache:                            288 KiB (6 instances)
+L1i cache:                            192 KiB (6 instances)
+L2 cache:                             7.5 MiB (6 instances)
+L3 cache:                             18 MiB (1 instance)
+NUMA node(s):                         1
+NUMA node0 CPU(s):                    0-11
+Vulnerability Gather data sampling:   Not affected
+Vulnerability Itlb multihit:          Not affected
+Vulnerability L1tf:                   Not affected
+Vulnerability Mds:                    Not affected
+Vulnerability Meltdown:               Not affected
+Vulnerability Mmio stale data:        Not affected
+Vulnerability Reg file data sampling: Not affected
+Vulnerability Retbleed:               Not affected
+Vulnerability Spec rstack overflow:   Not affected
+Vulnerability Spec store bypass:      Mitigation; Speculative Store Bypass disabled via prctl
+Vulnerability Spectre v1:             Mitigation; usercopy/swapgs barriers and __user pointer sanitization
+Vulnerability Spectre v2:             Mitigation; Enhanced / Automatic IBRS; IBPB conditional; RSB filling; PBRSB-eIBRS SW sequence; BHI BHI_DIS_S
+Vulnerability Srbds:                  Not affected
+Vulnerability Tsx async abort:        Not affected
+
+Mémoire:
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.7Gi       552Mi       685Mi        12Gi        10Gi
+Swap:           15Gi       512Ki        15Gi
+
+PCI:
+0000:00:00.0 Host bridge: Intel Corporation 12th Gen Core Processor Host Bridge (rev 05)
+0000:00:01.0 PCI bridge: Intel Corporation 12th Gen Core Processor PCI Express x16 Controller #1 (rev 05)
+0000:00:04.0 Signal processing controller: Intel Corporation Alder Lake Innovation Platform Framework Processor Participant (rev 05)
+0000:00:08.0 System peripheral: Intel Corporation 12th Gen Core Processor Gaussian & Neural Accelerator (rev 05)
+0000:00:0a.0 Signal processing controller: Intel Corporation Platform Monitoring Technology (rev 01)
+0000:00:0e.0 RAID bus controller: Intel Corporation Volume Management Device NVMe RAID Controller
+0000:00:14.0 USB controller: Intel Corporation Alder Lake-S PCH USB 3.2 Gen 2x2 XHCI Controller (rev 11)
+0000:00:14.2 RAM memory: Intel Corporation Alder Lake-S PCH Shared SRAM (rev 11)
+0000:00:15.0 Serial bus controller: Intel Corporation Alder Lake-S PCH Serial IO I2C Controller #0 (rev 11)
+0000:00:16.0 Communication controller: Intel Corporation Alder Lake-S PCH HECI Controller #1 (rev 11)
+0000:00:17.0 System peripheral: Intel Corporation RST VMD Managed Controller
+0000:00:1c.0 PCI bridge: Intel Corporation Device 7abe (rev 11)
+0000:00:1c.7 PCI bridge: Intel Corporation Alder Lake-S PCH PCI Express Root Port #8 (rev 11)
+0000:00:1f.0 ISA bridge: Intel Corporation H670 Chipset LPC/eSPI Controller (rev 11)
+0000:00:1f.3 Audio device: Intel Corporation Alder Lake-S HD Audio Controller (rev 11)
+0000:00:1f.4 SMBus: Intel Corporation Alder Lake-S PCH SMBus Controller (rev 11)
+0000:00:1f.5 Serial bus controller: Intel Corporation Alder Lake-S PCH SPI Controller (rev 11)
+0000:01:00.0 VGA compatible controller: NVIDIA Corporation TU117 [GeForce GTX 1650] (rev a1)
+0000:01:00.1 Audio device: NVIDIA Corporation Device 10fa (rev a1)
+0000:02:00.0 Ethernet controller: Realtek Semiconductor Co., Ltd. RTL8111/8168/8211/8411 PCI Express Gigabit Ethernet Controller (rev 16)
+0000:03:00.0 Network controller: Realtek Semiconductor Co., Ltd. RTL8822CE 802.11ac PCIe Wireless Network Adapter
+10000:e0:17.0 SATA controller: Intel Corporation Alder Lake-S PCH SATA Controller [AHCI Mode] (rev 11)
+10000:e0:1d.0 System peripheral: Intel Corporation RST VMD Managed Controller
+10000:e0:1d.4 PCI bridge: Intel Corporation Alder Lake-S PCH PCI Express Root Port #13 (rev 11)
+10000:e1:00.0 Non-Volatile memory controller: Micron Technology Inc 2450 NVMe SSD [HendrixV] (DRAM-less) (rev 01)
+
+USB:
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 003: ID 046d:0aaa Logitech, Inc. Logitech G PRO X Gaming Headset
+Bus 001 Device 004: ID 1b1c:1b2f Corsair Sabre RGB [CH-9303011-XX]
+Bus 001 Device 005: ID 046d:c31c Logitech, Inc. Keyboard K120
+Bus 001 Device 006: ID 0bda:b00c Realtek Semiconductor Corp. Bluetooth Radio
+Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 002 Device 002: ID 0781:5581 SanDisk Corp. Ultra
+
+
+--- STOCKAGE ---
+
+Structure:
+NAME        FSTYPE   FSVER            LABEL                     UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
+loop0       squashfs 4.0                                                                                            
+sda                                                                                                                 
+└─sda1      btrfs                     Games                     9476d792-fa97-452a-90e5-4ec8ccf0982e                
+sdb                                                                                                                 
+├─sdb1      exfat    1.0              Ventoy                    4E21-0000                                           
+└─sdb2      iso9660  Joliet Extension Pop_OS 22.04 amd64 NVIDIA 2025-07-02-20-28-17-00                              
+zram0                                                                                                               [SWAP]
+nvme0n1                                                                                                             
+├─nvme0n1p1 vfat     FAT32                                      04E8-43D4                             620.5M    39% /boot/efi
+└─nvme0n1p2 btrfs                                               fa623f61-1112-43e8-b12b-9e767f0ce79a  138.8G    70% /var/cache/pacman/pkg
+                                                                                                                    /var/log
+                                                                                                                    /home
+                                                                                                                    /
+
+Utilisation:
+Filesystem     Type      Size  Used Avail Use% Mounted on
+/dev/nvme0n1p2 btrfs     476G  332G  139G  71% /
+/dev/nvme0n1p2 btrfs     476G  332G  139G  71% /home
+/dev/nvme0n1p2 btrfs     476G  332G  139G  71% /var/log
+/dev/nvme0n1p2 btrfs     476G  332G  139G  71% /var/cache/pacman/pkg
+/dev/nvme0n1p1 vfat     1022M  402M  621M  40% /boot/efi
+udev           devtmpfs  7.7G     0  7.7G   0% /dev
+tmpfs          tmpfs     1.6G  2.2M  1.6G   1% /run
+efivarfs       efivarfs  256K  104K  148K  42% /sys/firmware/efi/efivars
+tmpfs          tmpfs     7.7G     0  7.7G   0% /tmp
+
+BTRFS Usage:
+Overall:
+    Device size:		 475.94GiB
+    Device allocated:		 356.85GiB
+    Device unallocated:		 119.09GiB
+    Device missing:		     0.00B
+    Device slack:		     0.00B
+    Used:			 331.13GiB
+    Free (estimated):		 138.77GiB	(min: 79.22GiB)
+    Free (statfs, df):		 138.77GiB
+    Data ratio:			      1.00
+    Metadata ratio:		      2.00
+    Global reserve:		 512.00MiB	(used: 0.00B)
+    Multiple profiles:		        no
+
+Data,single: Size:328.79GiB, Used:309.11GiB (94.01%)
+   /dev/nvme0n1p2	 328.79GiB
+
+Metadata,DUP: Size:14.00GiB, Used:11.01GiB (78.64%)
+   /dev/nvme0n1p2	  28.00GiB
+
+System,DUP: Size:32.00MiB, Used:64.00KiB (0.20%)
+   /dev/nvme0n1p2	  64.00MiB
+
+Unallocated:
+   /dev/nvme0n1p2	 119.09GiB
+
+BTRFS Subvolumes:
+ID 256 gen 294320 top level 5 path @
+ID 257 gen 294318 top level 5 path @home
+ID 258 gen 291034 top level 5 path @log
+ID 259 gen 289830 top level 5 path @pkg
+ID 260 gen 181840 top level 256 path var/lib/portables
+ID 261 gen 181840 top level 256 path var/lib/machines
+ID 262 gen 294278 top level 256 path .snapshots
+ID 263 gen 294243 top level 257 path @home/.snapshots
+ID 570 gen 18826 top level 262 path .snapshots/manual/root_backup_20250801_145522
+ID 571 gen 18826 top level 263 path @home/.snapshots/manual/home_backup_20250801_145554
+ID 3262 gen 172989 top level 263 path @home/.snapshots/1449/snapshot
+ID 3263 gen 172989 top level 262 path .snapshots/1449/snapshot
+ID 3264 gen 172989 top level 262 path .snapshots/1450/snapshot
+ID 3265 gen 172989 top level 263 path @home/.snapshots/1450/snapshot
+ID 3305 gen 173332 top level 262 path .snapshots/1469/snapshot
+ID 3614 gen 181792 top level 262 path .snapshots/1596/snapshot
+ID 4279 gen 201145 top level 256 path home.20251109T2311
+ID 4280 gen 201147 top level 256 path home.20251109T2312
+ID 5005 gen 221498 top level 262 path .snapshots/2165/snapshot
+ID 6412 gen 260355 top level 263 path @home/.snapshots/2887/snapshot
+ID 6413 gen 260355 top level 262 path .snapshots/2751/snapshot
+ID 6514 gen 283548 top level 262 path .snapshots/pre-debug-2026-01-02
+ID 6844 gen 272098 top level 262 path .snapshots/2932/snapshot
+ID 7120 gen 280328 top level 262 path .snapshots/3027/snapshot
+ID 7227 gen 283409 top level 262 path .snapshots/3065/snapshot
+ID 7230 gen 283461 top level 262 path .snapshots/3068/snapshot
+ID 7231 gen 283462 top level 263 path @home/.snapshots/3262/snapshot
+ID 7286 gen 285135 top level 263 path @home/.snapshots/3285/snapshot
+ID 7287 gen 285136 top level 262 path .snapshots/3095/snapshot
+ID 7333 gen 286510 top level 263 path @home/.snapshots/3306/snapshot
+ID 7334 gen 286510 top level 262 path .snapshots/3114/snapshot
+ID 7383 gen 287971 top level 263 path @home/.snapshots/3330/snapshot
+ID 7384 gen 287972 top level 262 path .snapshots/3140/snapshot
+ID 7435 gen 289538 top level 263 path @home/.snapshots/3355/snapshot
+ID 7436 gen 289538 top level 262 path .snapshots/3154/snapshot
+ID 7469 gen 291175 top level 263 path @home/.snapshots/3380/snapshot
+ID 7470 gen 291176 top level 262 path .snapshots/3161/snapshot
+ID 7497 gen 292032 top level 263 path @home/.snapshots/3394/snapshot
+ID 7498 gen 292032 top level 262 path .snapshots/3168/snapshot
+ID 7557 gen 293665 top level 263 path @home/.snapshots/3424/snapshot
+ID 7558 gen 293665 top level 262 path .snapshots/3198/snapshot
+ID 7561 gen 293724 top level 263 path @home/.snapshots/3426/snapshot
+ID 7562 gen 293726 top level 262 path .snapshots/3200/snapshot
+ID 7565 gen 293843 top level 263 path @home/.snapshots/3428/snapshot
+ID 7566 gen 293843 top level 262 path .snapshots/3202/snapshot
+ID 7569 gen 293965 top level 263 path @home/.snapshots/3430/snapshot
+ID 7570 gen 293965 top level 262 path .snapshots/3204/snapshot
+ID 7573 gen 294089 top level 263 path @home/.snapshots/3432/snapshot
+ID 7574 gen 294089 top level 262 path .snapshots/3206/snapshot
+ID 7579 gen 294175 top level 262 path .snapshots/3210/snapshot
+ID 7580 gen 294176 top level 262 path .snapshots/3211/snapshot
+ID 7581 gen 294184 top level 262 path .snapshots/3212/snapshot
+ID 7582 gen 294185 top level 262 path .snapshots/3213/snapshot
+ID 7583 gen 294186 top level 262 path .snapshots/3214/snapshot
+ID 7584 gen 294187 top level 262 path .snapshots/3215/snapshot
+ID 7585 gen 294190 top level 262 path .snapshots/3216/snapshot
+ID 7586 gen 294191 top level 262 path .snapshots/3217/snapshot
+ID 7587 gen 294193 top level 262 path .snapshots/3218/snapshot
+ID 7588 gen 294194 top level 262 path .snapshots/3219/snapshot
+ID 7589 gen 294199 top level 262 path .snapshots/3220/snapshot
+ID 7590 gen 294200 top level 262 path .snapshots/3221/snapshot
+ID 7591 gen 294211 top level 262 path .snapshots/3222/snapshot
+ID 7592 gen 294212 top level 262 path .snapshots/3223/snapshot
+ID 7593 gen 294237 top level 263 path @home/.snapshots/3434/snapshot
+ID 7594 gen 294238 top level 262 path .snapshots/3224/snapshot
+ID 7595 gen 294242 top level 262 path .snapshots/3225/snapshot
+ID 7596 gen 294243 top level 263 path @home/.snapshots/3435/snapshot
+ID 7597 gen 294254 top level 262 path .snapshots/3226/snapshot
+ID 7598 gen 294277 top level 262 path .snapshots/3227/snapshot
+
+
+--- NOYAU & DÉMARRAGE ---
+
+Version:
+Linux pop-os 6.12.10-76061203-generic #202412060638~1751390742~22.04~79b9668 SMP PREEMPT_DYNAMIC Tue J x86_64 GNU/Linux
+
+Paramètres:
+BOOT_IMAGE=/casper_pop-os_22.04_amd64_nvidia_debug_1254/vmlinuz.efi boot=casper live-media-path=/casper_pop-os_22.04_amd64_nvidia_debug_1254 hostname=pop-os username=pop-os noprompt modules_load=nvidia nvidia-drm.modeset=0 ---
+
+Modules (50 premiers):
+[lsmod] ÉCHEC (code 141): Module                  Size  Used by
+nls_iso8859_1          12288  1
+exfat                 106496  0
+rfcomm                102400  4
+snd_seq_dummy          12288  0
+snd_hrtimer            12288  1
+cmac                   12288  3
+zram                   53248  1
+algif_hash             16384  1
+842_decompress         20480  1 zram
+842_compress           24576  1 zram
+lz4hc_compress         20480  1 zram
+lz4_compress           24576  1 zram
+algif_skcipher         16384  1
+af_alg                 32768  6 algif_hash,algif_skcipher
+bnep                   32768  2
+snd_sof_pci_intel_tgl    12288  0
+snd_sof_pci_intel_cnl    20480  1 snd_sof_pci_intel_tgl
+snd_sof_intel_hda_generic    36864  2 snd_sof_pci_intel_tgl,snd_sof_pci_intel_cnl
+soundwire_intel        77824  1 snd_sof_intel_hda_generic
+soundwire_cadence      45056  1 soundwire_intel
+snd_sof_intel_hda_common   184320  3 snd_sof_intel_hda_generic,snd_sof_pci_intel_tgl,snd_sof_pci_intel_cnl
+snd_soc_hdac_hda       24576  1 snd_sof_intel_hda_common
+snd_sof_intel_hda_mlink    45056  3 soundwire_intel,snd_sof_intel_hda_common,snd_sof_intel_hda_generic
+snd_sof_intel_hda      24576  2 snd_sof_intel_hda_common,snd_sof_intel_hda_generic
+snd_sof_pci            24576  3 snd_sof_intel_hda_generic,snd_sof_pci_intel_tgl,snd_sof_pci_intel_cnl
+snd_sof_xtensa_dsp     12288  1 snd_sof_intel_hda_generic
+snd_sof               385024  5 snd_sof_pci,snd_sof_intel_hda_common,snd_sof_intel_hda_generic,snd_sof_intel_hda,snd_sof_pci_intel_cnl
+snd_sof_utils          16384  1 snd_sof
+snd_soc_acpi_intel_match   118784  3 snd_sof_intel_hda_generic,snd_sof_pci_intel_tgl,snd_sof_pci_intel_cnl
+soundwire_generic_allocation    12288  1 soundwire_intel
+snd_soc_acpi           16384  2 snd_soc_acpi_intel_match,snd_sof_intel_hda_generic
+soundwire_bus         122880  3 soundwire_intel,soundwire_generic_allocation,soundwire_cadence
+snd_soc_avs           200704  0
+snd_soc_hda_codec      24576  1 snd_soc_avs
+snd_hda_ext_core       32768  6 snd_soc_avs,snd_soc_hda_codec,snd_sof_intel_hda_common,snd_soc_hdac_hda,snd_sof_intel_hda_mlink,snd_sof_intel_hda
+snd_soc_core          425984  6 snd_soc_avs,snd_soc_hda_codec,soundwire_intel,snd_sof,snd_sof_intel_hda_common,snd_soc_hdac_hda
+snd_compress           28672  2 snd_soc_avs,snd_soc_core
+ac97_bus               12288  1 snd_soc_core
+snd_pcm_dmaengine      16384  1 snd_soc_core
+snd_hda_codec_realtek   208896  1
+snd_hda_codec_generic   122880  1 snd_hda_codec_realtek
+snd_hda_scodec_component    20480  1 snd_hda_codec_realtek
+snd_hda_codec_hdmi     98304  1
+snd_hda_intel          61440  2
+snd_usb_audio         540672  1
+snd_intel_dspcfg       45056  5 snd_soc_avs,snd_hda_intel,snd_sof,snd_sof_intel_hda_common,snd_sof_intel_hda_generic
+snd_intel_sdw_acpi     16384  2 snd_intel_dspcfg,snd_sof_intel_hda_generic
+snd_hda_codec         204800  8 snd_hda_codec_generic,snd_soc_avs,snd_hda_codec_hdmi,snd_soc_hda_codec,snd_hda_intel,snd_hda_codec_realtek,snd_soc_hdac_hda,snd_sof_intel_hda
+snd_hda_core          143360  11 snd_hda_codec_generic,snd_soc_avs,snd_hda_codec_hdmi,snd_soc_hda_codec,snd_hda_intel,snd_hda_ext_core,snd_hda_codec,snd_hda_codec_realtek,snd_sof_intel_hda_common,snd_soc_hdac_hda,snd_sof_intel_hda
+snd_usbmidi_lib        53248  1 snd_usb_audio
+
+
+--- LOGICIELS & PROCESSUS ---
+
+Paquets explicites:
+Total: 251
+
+[pacman -Qe] ÉCHEC (code 141): adobe-source-code-pro-fonts 2.042u+1.062i+1.026vf-2
+android-tools 35.0.2-23
+antigravity-bin 1.11.9-1
+antimicrox 3.5.1-2
+arch-audit 0.2.0-4
+arch-install-scripts 31-1
+aylurs-gtk-shell 3.1.0-1
+base 3-2
+base-devel 1-2
+bat 0.26.1-1
+bc 1.08.2-1
+blender 17:5.0.1-2
+blueman 2.4.6-2
+bluez 5.85-1
+bluez-utils 5.85-1
+brave-beta-bin 1.85.107-1
+brightnessctl 0.5.1-3
+btop 1.4.6-1
+btrbk 0.32.6-2
+btrfs-progs 6.17.1-2
+cava 0.10.6-1
+chromium 144.0.7559.96-1
+clang 21.1.6-3
+cliphist 1:0.7.0-1
+clonezilla 5.13.23-1
+cmake 4.2.3-1
+code2prompt 4.2.0-1
+compsize 1.5-2
+copyq 13.0.0-1
+cpio 2.15-3
+cronie 1.7.2-2
+cryptomator 1.18.0-1
+cursor-bin 2.3.18-1
+ddcutil 2.2.3-1
+debtap 3.6.3-1
+digimend-kernel-drivers-dkms 13-2
+direnv 2.37.1-1
+discord 1:0.0.122-1
+dkms 3.3.0-1
+dmidecode 3.7-1
+docker 1:29.2.0-1
+dolphin 25.12.1-1
+earlyoom 1.9.0-1
+efibootmgr 18-3
+evtest 1.36-1
+eza 0.23.4-1
+fastfetch 2.58.0-1
+ffmpegthumbnailer 2.3.0-1
+firefox-developer-edition 148.0b7-1
+flatpak 1:1.16.3-1
+... (liste tronquée à 50)
+
+Services système en échec:
+Running in chroot, ignoring command 'list-units'
+
+Services utilisateur en échec:
+Aucun service utilisateur accessible
+
+Configuration réseau:
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+    inet6 ::1/128 scope host 
+       valid_lft forever preferred_lft forever
+2: enp2s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    link/ether bc:e9:2f:9c:3b:e6 brd ff:ff:ff:ff:ff:ff
+    inet 192.168.1.39/24 brd 192.168.1.255 scope global dynamic noprefixroute enp2s0
+       valid_lft 83786sec preferred_lft 83786sec
+    inet6 2a02:8428:16f8:b101:c8e5:53d0:cf3c:af5b/64 scope global temporary dynamic 
+       valid_lft 637sec preferred_lft 637sec
+    inet6 2a02:8428:16f8:b101:f66e:4ee9:7df3:9893/64 scope global dynamic mngtmpaddr noprefixroute 
+       valid_lft 637sec preferred_lft 637sec
+    inet6 fe80::28df:f004:845a:d9a3/64 scope link noprefixroute 
+       valid_lft forever preferred_lft forever
+3: wlp3s0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default qlen 1000
+    link/ether 3c:55:76:8c:23:b7 brd ff:ff:ff:ff:ff:ff
+
+Variables d'environnement (filtrées):
+[env] ÉCHEC (code 1): sudo: unknown user pop-os
+sudo: error initializing audit plugin sudoers_audit
+
+
+--- LOGS SYSTÈME ---
+
+Erreurs depuis le boot (priorité 0-3):
+-- No entries --
+
+Messages noyau récents:
+[Wed Jan 28 19:30:06 2026] Bluetooth: SCO socket layer initialized
+[Wed Jan 28 19:30:06 2026] Creating 1 MTD partitions on "0000:00:1f.5":
+[Wed Jan 28 19:30:06 2026] 0x000000000000-0x000001000000 : "BIOS"
+[Wed Jan 28 19:30:07 2026] nvidia-modeset: Loading NVIDIA UNIX Open Kernel Mode Setting Driver for x86_64  570.153.02  Release Build  (dvs-builder@U22-A23-20-3)  Tue May 13 16:23:16 UTC 2025
+[Wed Jan 28 19:30:07 2026] usbcore: registered new interface driver btusb
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: RTL: examining hci_ver=0a hci_rev=000c lmp_ver=0a lmp_subver=8822
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: RTL: rom_version status=0 version=3
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: RTL: loading rtl_bt/rtl8822cu_fw.bin
+[Wed Jan 28 19:30:07 2026] [drm] [nvidia-drm] [GPU ID 0x00000100] Loading driver
+[Wed Jan 28 19:30:07 2026] [drm] Initialized nvidia-drm 0.0.0 for 0000:01:00.0 on minor 1
+[Wed Jan 28 19:30:07 2026] intel_rapl_msr: PL4 support detected.
+[Wed Jan 28 19:30:07 2026] intel_rapl_common: Found RAPL domain package
+[Wed Jan 28 19:30:07 2026] intel_rapl_common: Found RAPL domain core
+[Wed Jan 28 19:30:07 2026] proc_thermal_pci 0000:00:04.0: enabling device (0000 -> 0002)
+[Wed Jan 28 19:30:07 2026] intel_rapl_common: Found RAPL domain package
+[Wed Jan 28 19:30:07 2026] intel_tcc_cooling: TCC Offset locked
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: RTL: loading rtl_bt/rtl8822cu_config.bin
+[Wed Jan 28 19:30:07 2026] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[Wed Jan 28 19:30:07 2026] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[Wed Jan 28 19:30:07 2026] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: RTL: cfg_sz 6, total sz 37346
+[Wed Jan 28 19:30:07 2026] mc: Linux media interface: v0.10
+[Wed Jan 28 19:30:07 2026] rtw_8822ce 0000:03:00.0: enabling device (0000 -> 0003)
+[Wed Jan 28 19:30:07 2026] rtw_8822ce 0000:03:00.0: WOW Firmware version 9.9.4, H2C version 15
+[Wed Jan 28 19:30:07 2026] rtw_8822ce 0000:03:00.0: Firmware version 9.9.15, H2C version 15
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: RTL: fw version 0xaed66dcb
+[Wed Jan 28 19:30:07 2026] Btrfs loaded, zoned=yes, fsverity=yes
+[Wed Jan 28 19:30:07 2026] rtw_8822ce 0000:03:00.0 wlp3s0: renamed from wlan0
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: AOSP extensions version v1.00
+[Wed Jan 28 19:30:07 2026] Bluetooth: hci0: AOSP quality report is supported
+[Wed Jan 28 19:30:07 2026] snd_hda_intel 0000:00:1f.3: enabling device (0000 -> 0002)
+[Wed Jan 28 19:30:07 2026] snd_hda_intel 0000:01:00.1: enabling device (0000 -> 0002)
+[Wed Jan 28 19:30:07 2026] snd_hda_intel 0000:01:00.1: Disabling MSI
+[Wed Jan 28 19:30:07 2026] snd_hda_intel 0000:01:00.1: Handle vga_switcheroo audio client
+[Wed Jan 28 19:30:08 2026] input: HDA NVidia HDMI/DP,pcm=3 as /devices/pci0000:00/0000:00:01.0/0000:01:00.1/sound/card2/input14
+[Wed Jan 28 19:30:08 2026] input: HDA NVidia HDMI/DP,pcm=7 as /devices/pci0000:00/0000:00:01.0/0000:01:00.1/sound/card2/input15
+[Wed Jan 28 19:30:08 2026] input: HDA NVidia HDMI/DP,pcm=8 as /devices/pci0000:00/0000:00:01.0/0000:01:00.1/sound/card2/input16
+[Wed Jan 28 19:30:08 2026] input: HDA NVidia HDMI/DP,pcm=9 as /devices/pci0000:00/0000:00:01.0/0000:01:00.1/sound/card2/input17
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0: autoconfig for ALC897: line_outs=1 (0x14/0x0/0x0/0x0/0x0) type:line
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0:    speaker_outs=0 (0x0/0x0/0x0/0x0/0x0)
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0:    hp_outs=1 (0x1b/0x0/0x0/0x0/0x0)
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0:    mono: mono_out=0x0
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0:    inputs:
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0:      Rear Mic=0x18
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0:      Front Mic=0x19
+[Wed Jan 28 19:30:08 2026] snd_hda_codec_realtek hdaudioC0D0:      Line=0x1a
+[Wed Jan 28 19:30:08 2026] input: HDA Intel PCH Rear Mic as /devices/pci0000:00/0000:00:1f.3/sound/card0/input18
+[Wed Jan 28 19:30:08 2026] input: HDA Intel PCH Front Mic as /devices/pci0000:00/0000:00:1f.3/sound/card0/input19
+[Wed Jan 28 19:30:08 2026] input: HDA Intel PCH Line as /devices/pci0000:00/0000:00:1f.3/sound/card0/input20
+[Wed Jan 28 19:30:08 2026] input: HDA Intel PCH Line Out as /devices/pci0000:00/0000:00:1f.3/sound/card0/input21
+[Wed Jan 28 19:30:08 2026] input: HDA Intel PCH Front Headphone as /devices/pci0000:00/0000:00:1f.3/sound/card0/input22
+[Wed Jan 28 19:30:08 2026] usbcore: registered new interface driver snd-usb-audio
+[Wed Jan 28 19:30:08 2026] pcieport 10000:e0:1d.4: Primary bus is hard wired to 0
+[Wed Jan 28 19:30:08 2026] pcieport 10000:e0:1d.4: Primary bus is hard wired to 0
+[Wed Jan 28 19:30:09 2026] Bluetooth: BNEP (Ethernet Emulation) ver 1.3
+[Wed Jan 28 19:30:09 2026] Bluetooth: BNEP filters: protocol multicast
+[Wed Jan 28 19:30:09 2026] Bluetooth: BNEP socket layer initialized
+[Wed Jan 28 19:30:09 2026] Bluetooth: MGMT ver 1.23
+[Wed Jan 28 19:30:10 2026] NET: Registered PF_ALG protocol family
+[Wed Jan 28 19:30:11 2026] zram: Added device: zram0
+[Wed Jan 28 19:30:11 2026] Bluetooth: hci0: AOSP extensions version v1.00
+[Wed Jan 28 19:30:11 2026] Bluetooth: hci0: AOSP quality report is supported
+[Wed Jan 28 19:30:11 2026] zram0: detected capacity change from 0 to 32112640
+[Wed Jan 28 19:30:12 2026] Adding 16056316k swap on /dev/zram0.  Priority:1000 extents:1 across:16056316k SS
+[Wed Jan 28 19:30:12 2026] Generic FE-GE Realtek PHY r8169-0-200:00: attached PHY driver (mii_bus:phy_addr=r8169-0-200:00, irq=MAC)
+[Wed Jan 28 19:30:12 2026] r8169 0000:02:00.0 enp2s0: Link is Down
+[Wed Jan 28 19:30:15 2026] r8169 0000:02:00.0 enp2s0: Link is Up - 1Gbps/Full - flow control off
+[Wed Jan 28 19:30:19 2026] Bluetooth: RFCOMM TTY layer initialized
+[Wed Jan 28 19:30:19 2026] Bluetooth: RFCOMM socket layer initialized
+[Wed Jan 28 19:30:19 2026] Bluetooth: RFCOMM ver 1.11
+[Wed Jan 28 19:30:46 2026] dm-0: Can't mount, would change RO state
+[Wed Jan 28 19:30:46 2026] rfkill: input handler disabled
+[Wed Jan 28 19:30:46 2026] /dev/sdb1: Can't open blockdev
+[Wed Jan 28 19:30:52 2026] EXT4-fs (nvme0n1p1): VFS: Can't find ext4 filesystem
+[Wed Jan 28 19:30:52 2026] EXT4-fs (nvme0n1p1): VFS: Can't find ext4 filesystem
+[Wed Jan 28 19:30:52 2026] EXT4-fs (nvme0n1p1): VFS: Can't find ext4 filesystem
+[Wed Jan 28 19:30:52 2026] Can't find a SQUASHFS superblock on nvme0n1p1
+[Wed Jan 28 19:37:24 2026] dm-0: Can't mount, would change RO state
+[Wed Jan 28 19:37:24 2026] /dev/sdb1: Can't open blockdev
+[Wed Jan 28 19:37:34 2026] BTRFS: device label Games devid 1 transid 203 /dev/sda1 (8:1) scanned by io.elementary.i (2846)
+[Wed Jan 28 19:37:34 2026] BTRFS info (device sda1): first mount of filesystem 9476d792-fa97-452a-90e5-4ec8ccf0982e
+[Wed Jan 28 19:37:34 2026] BTRFS info (device sda1): using crc32c (crc32c-intel) checksum algorithm
+[Wed Jan 28 19:37:34 2026] BTRFS info (device sda1): using free-space-tree
+[Wed Jan 28 19:37:34 2026] BTRFS info (device sda1): last unmount of filesystem 9476d792-fa97-452a-90e5-4ec8ccf0982e
+[Wed Jan 28 19:37:34 2026] BTRFS: device fsid fa623f61-1112-43e8-b12b-9e767f0ce79a devid 1 transid 294309 /dev/nvme0n1p2 (259:2) scanned by io.elementary.i (2846)
+[Wed Jan 28 19:37:34 2026] BTRFS info (device nvme0n1p2): first mount of filesystem fa623f61-1112-43e8-b12b-9e767f0ce79a
+[Wed Jan 28 19:37:34 2026] BTRFS info (device nvme0n1p2): using crc32c (crc32c-intel) checksum algorithm
+[Wed Jan 28 19:37:34 2026] BTRFS info (device nvme0n1p2): using free-space-tree
+[Wed Jan 28 19:37:34 2026] BTRFS info (device nvme0n1p2): last unmount of filesystem fa623f61-1112-43e8-b12b-9e767f0ce79a
+[Wed Jan 28 19:55:55 2026] /dev/sdb1: Can't open blockdev
+[Wed Jan 28 19:55:55 2026] dm-0: Can't mount, would change RO state
+[Wed Jan 28 20:03:49 2026] BTRFS: device fsid fa623f61-1112-43e8-b12b-9e767f0ce79a devid 1 transid 294310 /dev/nvme0n1p2 (259:2) scanned by mount (4665)
+[Wed Jan 28 20:03:49 2026] BTRFS info (device nvme0n1p2): first mount of filesystem fa623f61-1112-43e8-b12b-9e767f0ce79a
+[Wed Jan 28 20:03:49 2026] BTRFS info (device nvme0n1p2): using crc32c (crc32c-intel) checksum algorithm
+[Wed Jan 28 20:03:49 2026] BTRFS info (device nvme0n1p2): using free-space-tree
+[Wed Jan 28 20:05:15 2026] BTRFS info (device nvme0n1p2): last unmount of filesystem fa623f61-1112-43e8-b12b-9e767f0ce79a
+[Wed Jan 28 20:05:15 2026] BTRFS: device fsid fa623f61-1112-43e8-b12b-9e767f0ce79a devid 1 transid 294310 /dev/nvme0n1p2 (259:2) scanned by mount (4701)
+[Wed Jan 28 20:05:15 2026] BTRFS info (device nvme0n1p2): first mount of filesystem fa623f61-1112-43e8-b12b-9e767f0ce79a
+[Wed Jan 28 20:05:15 2026] BTRFS info (device nvme0n1p2): using crc32c (crc32c-intel) checksum algorithm
+[Wed Jan 28 20:05:15 2026] BTRFS info (device nvme0n1p2): using free-space-tree
+
+═══════════════════════════════════════════════════════════════
+║ FIN DU RAPPORT
+═══════════════════════════════════════════════════════════════
+
+Ce rapport peut être partagé avec un technicien pour diagnostic.
+Les informations sensibles ont été filtrées.
+
+Généré par The Coroner v1.3

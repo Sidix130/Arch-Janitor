@@ -1,0 +1,95 @@
+%%{init: {
+  "theme": "dark",
+  "themeVariables": {
+    "background": "#0b1220",
+    "fontFamily": "Inter, sans-serif",
+    "fontSize": "14px",
+    "primaryColor": "#1f3027",
+    "secondaryColor": "#1c2b3a",
+    "tertiaryColor": "#342c1b",
+    "primaryBorderColor": "#ffffff",
+    "secondaryBorderColor": "#58a6ff",
+    "tertiaryBorderColor": "#e3b341",
+    "lineColor": "#58a6ff",
+    "textColor": "#e6edf3",
+    "clusterBkg": "#0b1220",
+    "clusterBorder": "#ffffff"
+  },
+  "flowchart": { 
+    "curve": "cardinal",
+    "rankSpacing": 80,
+    "nodeSpacing": 100,
+    "htmlLabels": true
+  }
+}}%%
+flowchart TD
+    %% === Cœur Hexagonal ===
+    subgraph CORE["🧠 Cœur Hexagonal (Python)"]
+        direction LR
+        A1["MaintenanceUseCase<br/>(Orchestration)"]
+        B1["DiagnosticUseCase<br/>(Analyse)"]
+        C1["RecoveryUseCase<br/>(Exécution)"]
+    end
+
+    %% === Couche Adapter ===
+    subgraph ADAPTERS["🔌 Couche Adapter (Python)"]
+        direction LR
+        D1["SystemdAdapter"]
+        D2["PackageManagerAdapter"]
+        D3["CleaningAdapter"]
+        D4["CrisisManagerAdapter"]
+    end
+
+    %% === Services & Utilitaires ===
+    subgraph UTILS["⚙️ Services & Utilitaires (Python)"]
+        direction LR
+        E1["BtrfsConfigChecker"]
+        E2["SystemdJournalRepair"]
+        E3["DiskSpaceUtils"]
+    end
+
+    %% === Scripts Autonomes ===
+    subgraph SCRIPTS["🛠️ Scripts Autonomes (Bash)"]
+        direction LR
+        F1["clean_antigravity.sh"]
+        F2["arch_cleaner.sh"]
+        F3["fix-serviceworker-crisis.sh"]
+    end
+
+    %% === Flux de Dépendances (Orchestration vers Adapters) ===
+    A1 ==> D1
+    A1 ==> D2
+    A1 ==> D3
+
+    %% === Flux de Dépendances (Diagnostic vers Adapters & Utils) ===
+    B1 ==> D1
+    B1 ==> D2
+    B1 ==> E1
+
+    %% === Flux de Dépendances (Recovery vers Adapters & Utils) ===
+    C1 ==> D1
+    C1 ==> D3
+    C1 ==> D4
+    C1 ==> E2
+    
+    %% === Appels Scripts ===
+    D3 ==> F1
+    D3 ==> F2
+    D4 ==> F3
+
+    %% === Styles harmonisés ===
+    classDef core fill:#1f3027,stroke:#3fb950,color:#ffffff;
+    classDef adapters fill:#1c2b3a,stroke:#58a6ff,color:#ffffff;
+    classDef utils fill:#342c1b,stroke:#e3b341,color:#ffffff;
+    classDef scripts fill:#3a1c1c,stroke:#ff7b72,color:#ffffff;
+
+    class A1,B1,C1 core
+    class D1,D2,D3,D4 adapters
+    class E1,E2,E3 utils
+    class F1,F2,F3 scripts
+
+    %% === Style des liens pour visibilité ===
+    linkStyle default stroke:#58a6ff,stroke-width:3px,opacity:0.8;
+
+    direction TB
+```
